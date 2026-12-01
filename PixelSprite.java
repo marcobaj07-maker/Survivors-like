@@ -1,5 +1,7 @@
 import javax.imageio.ImageIO;
 import java.awt.*;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -12,17 +14,20 @@ import java.io.IOException;
  * @version April 10, 2026
  */
 
-class PixelSprite implements Sprite {
+class PixelSprite implements Sprite, KeyListener {
 
-    // Basic tracker for animation loop
-    private int animationStep = 0;
     // x y coordinate
     private double x;
     private double y;
-    // Value to scale by
-    private int scale = 0;
     // Image to be rendered
     private BufferedImage image;
+    // Display scale factor (1.5 = 50% larger than the natural image size)
+    private static final double SCALE = 1.5;
+    // Distance (in pixels) the sprite travels for a single key press
+    private static final double MOVE_STEP = 8.0;
+    // Cumulative movement offset applied on top of the centered base position
+    private double offsetX;
+    private double offsetY;
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -40,34 +45,67 @@ class PixelSprite implements Sprite {
 
     /*
      * Overrides interface draw method
-     * Updates x and y, calculates scale, and performs animation
-     * You can set up scale such that all images are the same size if desired
-     * You can also use multiple images to create animation loops!
-     * You should try out multiple approaches
+     * Renders the image centered on the panel. No animation is performed by
+     * code because the image files themselves are already animated.
      */
     @Override
     public void draw(Graphics2D g, double xx, double yy, int frameW, int frameH) {
-        //update x and y
-        this.x = xx;
-        this.y = yy;
-
-        // Calculate scale factor -> constant can be any value that works for your design
-        this.scale = frameW / 300;
-
-        // Resets animation loop -> you could also have it switch directions! Try out ideas and see what works.
-        if (this.animationStep > (3 * this.scale)) {
-            this.animationStep = 0;
+        if (image == null) {
+            return;
         }
 
-        // Convert to int for draw image and apply animation on the y axis
-        int px = (int) x;
-        int py = (int) y - animationStep * scale;
+        // Compute the scaled dimensions (50% larger than the natural image size)
+        int drawW = (int) Math.round(image.getWidth() * SCALE);
+        int drawH = (int) Math.round(image.getHeight() * SCALE);
 
-        // Draw the image at the x/y location. The image size is defined by width and height
-        g.drawImage(image, px, py, this.image.getWidth(), this.image.getHeight(), null);
+        // Compute the top-left position that centers the image in the panel
+        int px = (frameW - drawW) / 2;
+        int py = (frameH - drawH) / 2;
 
-        // Increment the animation loop
-        this.animationStep += Math.max(1 * this.scale / 2, 1);
+        // Apply the keyboard-driven movement offset on top of the centered position
+        px += (int) Math.round(offsetX);
+        py += (int) Math.round(offsetY);
+
+        // Track the position used for drawing
+        this.x = px;
+        this.y = py;
+
+        // Draw the image at the scaled size
+        g.drawImage(image, px, py, drawW, drawH, null);
+    }
+
+    /*
+     * Handles key presses to move the sprite.
+     * w = forward (up), s = backward (down), a = left, d = right.
+     */
+    @Override
+    public void keyPressed(KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_W:
+                offsetY -= MOVE_STEP; // forward / up
+                break;
+            case KeyEvent.VK_S:
+                offsetY += MOVE_STEP; // backward / down
+                break;
+            case KeyEvent.VK_A:
+                offsetX -= MOVE_STEP; // left
+                break;
+            case KeyEvent.VK_D:
+                offsetX += MOVE_STEP; // right
+                break;
+            default:
+                break;
+        }
+    }
+
+    // Required by KeyListener; not used for movement.
+    @Override
+    public void keyReleased(KeyEvent e) {
+    }
+
+    // Required by KeyListener; not used for movement.
+    @Override
+    public void keyTyped(KeyEvent e) {
     }
 
     // Method to get x value for draw

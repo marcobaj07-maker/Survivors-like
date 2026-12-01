@@ -26,16 +26,15 @@ public class Main {
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
             // Initialize JFrame
-            JFrame frame = new JFrame("Sprite Example");
+            JFrame frame = new JFrame("Survivors-like");
 
             // Initialize GamePanel to be a dark green
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
 
-            // Add 3 PixelSprites to the GamePanel
-            // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("yellow_ducky.png", 200, 200));
-            panel.addSprite(new PixelSprite("horse_ducky.png", 400, 400));
-            panel.addSprite(new PixelSprite("train_character.png", 400, 100));
+            // Add the wizard sprite to the GamePanel.
+            // The image is centered on the screen by the sprite's draw logic,
+            // so the x/y values passed here are placeholders.
+            panel.addSprite(new PixelSprite("WizardBasic.png", 0, 0));
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

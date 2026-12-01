@@ -1,5 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.KeyListener;
 import java.util.ArrayList;
 
 /**
@@ -29,6 +30,12 @@ class GamePanel extends JPanel {
     // Method to add sprites to the game panel
     public void addSprite(Sprite s) {
         this.sprites.add(s);
+        // The panel is focusable and is the component that actually receives key
+        // events. If a sprite is also a KeyListener, attach it to the panel so it
+        // is notified of those key events.
+        if (s instanceof KeyListener) {
+            addKeyListener((KeyListener) s);
+        }
     }
 
     // Method that loops through all sprites and draws them every time repaint is called by the timer
