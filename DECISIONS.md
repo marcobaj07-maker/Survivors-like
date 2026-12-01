@@ -58,13 +58,11 @@ Twist: My added extra feature will be an upgrades panel that periodically appear
 10. Twist                             | Every 30s the game pauses, 3 upgrade choices appear. Select one to resume.
 
 ## Entries
-### Entry 1 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 1 — Arrow Key Movement
+Prompt(s):   Now add a KeyListener so that the w key moves the sprite forward, s moves it backward, a moves it left, and d moves it right.
+Result:      ACCEPTED, it made PixelSprite implement KeyListener, overrode the keyPressed, keyReleased, and keyTyped methods correctly (nothing in keyReleased or keyTyped), and used addKeyListener in GamePanel so that the sprite would receive the key presses when the panel is in focus and receives key presses.
+Verified by: Ran main.java and saw that the sprite moved correctly when I pressed W, A, S, and D
+Went wrong:  nothing
 
 ### Entry 2 — <step name>
 Prompt(s):   what I asked (paste the key prompt, or summarize)
