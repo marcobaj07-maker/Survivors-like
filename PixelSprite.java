@@ -28,6 +28,9 @@ class PixelSprite implements Sprite, KeyListener {
     // Cumulative movement offset applied on top of the centered base position
     private double offsetX;
     private double offsetY;
+    // Scaled dimensions used in the most recent draw (used to find the center)
+    private int drawW;
+    private int drawH;
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -55,8 +58,8 @@ class PixelSprite implements Sprite, KeyListener {
         }
 
         // Compute the scaled dimensions (50% larger than the natural image size)
-        int drawW = (int) Math.round(image.getWidth() * SCALE);
-        int drawH = (int) Math.round(image.getHeight() * SCALE);
+        drawW = (int) Math.round(image.getWidth() * SCALE);
+        drawH = (int) Math.round(image.getHeight() * SCALE);
 
         // Compute the top-left position that centers the image in the panel
         int px = (frameW - drawW) / 2;
@@ -118,6 +121,16 @@ class PixelSprite implements Sprite, KeyListener {
     @Override
     public double getY() {
         return this.y;
+    }
+
+    // Horizontal center of the sprite, used as the projectile spawn point
+    public double getCenterX() {
+        return this.x + drawW / 2.0;
+    }
+
+    // Vertical center of the sprite, used as the projectile spawn point
+    public double getCenterY() {
+        return this.y + drawH / 2.0;
     }
 }
 

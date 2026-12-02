@@ -37,10 +37,13 @@ public class Main {
             // Initialize the dark green GamePanel
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
 
-            // Add the wizard sprite to the GamePanel.
+            // Add the wizard sprite to the GamePanel and register it as the
+            // player so projectiles can be fired from its center.
             // The image is centered on the screen by the sprite's draw logic,
             // so the x/y values passed here are placeholders.
-            panel.addSprite(new PixelSprite("WizardBasic.png", 0, 0));
+            PixelSprite wizard = new PixelSprite("WizardBasic.png", 0, 0);
+            panel.addSprite(wizard);
+            panel.setPlayer(wizard);
 
             // Add both cards, showing the title screen first
             root.add(titlePanel, "title");

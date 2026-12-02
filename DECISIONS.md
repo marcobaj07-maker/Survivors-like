@@ -70,13 +70,11 @@ Result:      ACCEPTED, it created a new file, TitlePanel.java, for the title JPa
 Verified by: Ran Main.java and saw that the green game screen was replaced by the title screen. Pressing the buttons did nothing, as intended for now.
 Went wrong:  spec gap - the wizard sprite was still visible behind the buttons. I didn't tell it that the wizard shouldn't be visible yet. I told it that the wizard was still visible and shouldn't be visible until the game screen, it removed the sprite from TitlePanel and updated references to TitlePanel in Main.java accordingly, so I accepted. Re-ran: wizard no longer visible.
 
-### Entry 3 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 3 — Adding Projectile Attacks on Click
+Prompt(s):   Now once the game screen is up, make it so that clicking any spot on the game screen makes the wizard shoot a projectile sprite using WizardBasicAttack.png towards the position of the click from where the wizard is. The attack sprite should continue until it reaches the edge of the screen, then disappear. Each click should shoot an attack, there shouldn't be any forced delay.
+Result:      ACCEPTED, it added a ProjectileSprite.java class for sprites that will be projectiles. In ProjectileSprite it takes the start and end position and makes methods for moving, drawing, and deleting the sprite. It added a MouseListener to GamePanel so that clicks are registered, and the click position is used for the target position of the projectiles.
+Verified by: I ran Main.java, made sure WASD and clicking outside of the buttons still did nothing on the title screen, clicked the Level 1 button to pull up the game screen, and saw that moving around and clicking to shoot projectiles worked, both separately and simultaneously. I watched the projectiles move to the mouse click and disappear when they hit the edge of the screen.
+Went wrong: Spec gap - Clicking while moving the mouse didn't register attacks. I told it this, and it correctly diagnosed the problem as the requirement of a press-and-release at the same mouse position for a projectile to be fired. It changed it to be only a press to shoot a projectile, and I accepted. Re-ran: all clicks shoot a projectile
 
 ### Entry 4 — <step name>
 Prompt(s):   what I asked (paste the key prompt, or summarize)
