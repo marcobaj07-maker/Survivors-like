@@ -61,16 +61,14 @@ Twist: My added extra feature will be an upgrades panel that periodically appear
 ### Entry 1 — Arrow Key Movement
 Prompt(s):   Now add a KeyListener so that the w key moves the sprite forward, s moves it backward, a moves it left, and d moves it right.
 Result:      ACCEPTED, it made PixelSprite implement KeyListener, overrode the keyPressed, keyReleased, and keyTyped methods correctly (nothing in keyReleased or keyTyped), and used addKeyListener in GamePanel so that the sprite would receive the key presses when the panel is in focus and receives key presses.
-Verified by: Ran main.java and saw that the sprite moved correctly when I pressed W, A, S, and D
+Verified by: Ran Main.java and saw that the sprite moved correctly when I pressed W, A, S, and D
 Went wrong:  nothing
 
-### Entry 2 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 2 — Title Screen Functionality
+Prompt(s):   Add a white title screen before the green one with the wizard sprite that in big text says Wizard on the Run. The text should be centered horizontally and slightly up. Add 3 buttons below the text, each on top of the other centered horizontally. The first button should say "Level 1" the second should say "Level 2" and the third should say "Level 3" but do not add any functionality to them yet. Change the JFrame title to Wizard on the Run
+Result:      ACCEPTED, it created a new file, TitlePanel.java, for the title JPanel. It added the title text and 3 buttons to the title JPanel.
+Verified by: Ran Main.java and saw that the green game screen was replaced by the title screen. Pressing the buttons did nothing, as intended for now.
+Went wrong:  spec gap - the wizard sprite was still visible behind the buttons. I didn't tell it that the wizard shouldn't be visible yet. I told it that the wizard was still visible and shouldn't be visible until the game screen, it removed the sprite from TitlePanel and updated references to TitlePanel in Main.java accordingly, so I accepted. Re-ran: wizard no longer visible.
 
 ### Entry 3 — <step name>
 Prompt(s):   what I asked (paste the key prompt, or summarize)
