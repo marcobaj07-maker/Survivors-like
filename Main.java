@@ -26,9 +26,15 @@ public class Main {
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
             // Initialize JFrame
-            JFrame frame = new JFrame("Survivors-like");
+            JFrame frame = new JFrame("Wizard on the Run");
 
-            // Initialize GamePanel to be a dark green
+            // CardLayout lets the white title screen show before the green game screen
+            JPanel root = new JPanel(new CardLayout());
+
+            // Initialize the white TitlePanel (no wizard sprite on the title screen)
+            TitlePanel titlePanel = new TitlePanel(Color.WHITE);
+
+            // Initialize the dark green GamePanel
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
 
             // Add the wizard sprite to the GamePanel.
@@ -36,11 +42,23 @@ public class Main {
             // so the x/y values passed here are placeholders.
             panel.addSprite(new PixelSprite("WizardBasic.png", 0, 0));
 
+            // Add both cards, showing the title screen first
+            root.add(titlePanel, "title");
+            root.add(panel, "game");
+            ((CardLayout) root.getLayout()).show(root, "title");
+
+            // Pressing "Level 1" switches to the green game screen, where the
+            // wizard is visible and moveable with WASD
+            titlePanel.setLevel1Action(() -> {
+                ((CardLayout) root.getLayout()).show(root, "game");
+                panel.requestFocusInWindow();
+            });
+
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(800, 600);
             frame.setLocationRelativeTo(null);
-            frame.add(panel);
+            frame.add(root);
             frame.setVisible(true);
         });
     }
