@@ -19,14 +19,25 @@ class GamePanel extends JPanel {
     private final ArrayList<Sprite> sprites;
     // A list of active projectiles currently in flight
     private final ArrayList<ProjectileSprite> projectiles;
+    // A list of active zombies chasing the player
+    private final ArrayList<ZombieSprite> zombies;
     // The wizard sprite, used as the origin point for new projectiles
     private PixelSprite player;
     // Filename of the attack image used for projectiles
     private static final String ATTACK_IMAGE = "WizardBasicAttack.png";
+    // Filename of the animated zombie sprite sheet (a multi-frame GIF)
+    private static final String ZOMBIE_IMAGE = "Zombie.gif";
+    // How often a new zombie spawns, in milliseconds (7 seconds)
+    private static final int ZOMBIE_SPAWN_INTERVAL_MS = 7000;
+    // Zombies are drawn 20% larger than the player sprite
+    private static final double ZOMBIE_SIZE_FACTOR = 1.2;
+    // Source of randomness for picking spawn edges/positions
+    private final java.util.Random random = new java.util.Random();
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         projectiles = new ArrayList<>();
+        zombies = new ArrayList<>();
         setFocusable(true);
         setBackground(color);
 
@@ -41,7 +52,8 @@ class GamePanel extends JPanel {
             }
         });
 
-        // Sets a basic timer that advances projectiles and repaints on a set interval
+        // Sets a basic timer that advances projectiles, chases zombies, and
+        // repaints on a set interval
         new Timer(64, e -> {
             int w = getWidth();
             int h = getHeight();
@@ -50,8 +62,62 @@ class GamePanel extends JPanel {
                 p.move(w, h);
             }
             projectiles.removeIf(ProjectileSprite::isDead);
+            // Make every zombie chase the player's current center
+            if (player != null) {
+                double px = player.getCenterX();
+                double py = player.getCenterY();
+                for (ZombieSprite z : zombies) {
+                    z.move(px, py);
+                }
+            }
             repaint();
         }).start();
+
+        // Spawn a new zombie at a random screen edge every 7 seconds
+        new Timer(ZOMBIE_SPAWN_INTERVAL_MS, e -> spawnZombie()).start();
+    }
+
+    /*
+     * Creates a zombie at a random position along one of the four screen edges.
+     * The zombie is sized 20% larger than the player sprite. No-op until the
+     * player sprite is set (needed to determine the size and to be chasable).
+     */
+    private void spawnZombie() {
+        // Do not spawn while the game screen is hidden (e.g. sitting on the
+        // title screen), otherwise zombies pile up off-screen and all chase the
+        // player's unpainted default position when the game is finally shown.
+        if (player == null || !isShowing()) {
+            return;
+        }
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int size = (int) Math.round(player.getDrawWidth() * ZOMBIE_SIZE_FACTOR);
+
+        // Pick one of the four edges at random and place the zombie's center on it
+        double spawnX;
+        double spawnY;
+        switch (random.nextInt(4)) {
+            case 0: // top edge
+                spawnX = random.nextInt(w);
+                spawnY = 0;
+                break;
+            case 1: // right edge
+                spawnX = w;
+                spawnY = random.nextInt(h);
+                break;
+            case 2: // bottom edge
+                spawnX = random.nextInt(w);
+                spawnY = h;
+                break;
+            default: // left edge
+                spawnX = 0;
+                spawnY = random.nextInt(h);
+                break;
+        }
+        zombies.add(new ZombieSprite(ZOMBIE_IMAGE, spawnX, spawnY, size));
     }
 
     /*
@@ -93,7 +159,11 @@ class GamePanel extends JPanel {
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
         }
-        // Draw projectiles on top of the sprites
+        // Draw zombies on top of the sprites
+        for (ZombieSprite z : zombies) {
+            z.draw((Graphics2D) g, z.getX(), z.getY(), getWidth(), getHeight());
+        }
+        // Draw projectiles on top of everything else
         for (ProjectileSprite p : projectiles) {
             p.draw((Graphics2D) g, p.getX(), p.getY(), getWidth(), getHeight());
         }

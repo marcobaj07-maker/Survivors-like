@@ -44,6 +44,22 @@ class PixelSprite implements Sprite, KeyListener {
         } catch (IOException e) {
             e.printStackTrace();
         }
+        // Pre-compute the scaled dimensions so the sprite's drawn size is known
+        // even before the first draw call (used for projectile/zombie sizing).
+        if (image != null) {
+            drawW = (int) Math.round(image.getWidth() * SCALE);
+            drawH = (int) Math.round(image.getHeight() * SCALE);
+        }
+    }
+
+    // Width of the sprite as it is rendered on screen (post-scale)
+    public int getDrawWidth() {
+        return drawW;
+    }
+
+    // Height of the sprite as it is rendered on screen (post-scale)
+    public int getDrawHeight() {
+        return drawH;
     }
 
     /*

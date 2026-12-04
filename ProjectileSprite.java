@@ -104,6 +104,11 @@ class ProjectileSprite implements Sprite {
         return dead;
     }
 
+    // Per-frame travel distance, used by other sprites to match their speed
+    public static double getSpeed() {
+        return SPEED;
+    }
+
     // Method to get x value for draw
     @Override
     public double getX() {
