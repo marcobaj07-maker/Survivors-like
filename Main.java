@@ -34,6 +34,11 @@ public class Main {
             // Initialize the white TitlePanel (no wizard sprite on the title screen)
             TitlePanel titlePanel = new TitlePanel(Color.WHITE);
 
+            // Initialize the light blue end screen, shown once the timer runs out.
+            // It deliberately has no other content.
+            JPanel endPanel = new JPanel();
+            endPanel.setBackground(Color.decode("#ADD8E6"));
+
             // Initialize the dark green GamePanel
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
 
@@ -45,9 +50,10 @@ public class Main {
             panel.addSprite(wizard);
             panel.setPlayer(wizard);
 
-            // Add both cards, showing the title screen first
+            // Add all three cards, showing the title screen first
             root.add(titlePanel, "title");
             root.add(panel, "game");
+            root.add(endPanel, "end");
             ((CardLayout) root.getLayout()).show(root, "title");
 
             // Pressing "Level 1" switches to the green game screen, where the
@@ -56,6 +62,10 @@ public class Main {
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });
+
+            // When the 2-minute countdown finishes, switch to the end screen
+            panel.setOnGameOver(() ->
+                    ((CardLayout) root.getLayout()).show(root, "end"));
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

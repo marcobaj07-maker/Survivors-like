@@ -124,6 +124,16 @@ class ZombieSprite implements Sprite {
         return y + drawH / 2.0;
     }
 
+    // Scaled width of the zombie's bounding box
+    public int getDrawWidth() {
+        return drawW;
+    }
+
+    // Scaled height of the zombie's bounding box
+    public int getDrawHeight() {
+        return drawH;
+    }
+
     // Method to get x value for draw
     @Override
     public double getX() {

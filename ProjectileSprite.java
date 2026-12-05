@@ -104,6 +104,31 @@ class ProjectileSprite implements Sprite {
         return dead;
     }
 
+    // Mark the projectile dead so the GamePanel removes it (e.g. on a hit)
+    public void kill() {
+        dead = true;
+    }
+
+    // Horizontal center of the projectile
+    public double getCenterX() {
+        return x + drawW / 2.0;
+    }
+
+    // Vertical center of the projectile
+    public double getCenterY() {
+        return y + drawH / 2.0;
+    }
+
+    // Scaled width of the projectile's bounding box
+    public int getDrawWidth() {
+        return drawW;
+    }
+
+    // Scaled height of the projectile's bounding box
+    public int getDrawHeight() {
+        return drawH;
+    }
+
     // Per-frame travel distance, used by other sprites to match their speed
     public static double getSpeed() {
         return SPEED;

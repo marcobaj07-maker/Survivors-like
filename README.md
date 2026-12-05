@@ -1,0 +1,2 @@
+# Wizard On The Run
+A survivors-like game where the player is a wizard that can move and shoot projectiles while constantly being attacked by monsters. Includes several levels of increasing difficulty and various upgrades during each level.
