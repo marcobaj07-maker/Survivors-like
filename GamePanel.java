@@ -1,8 +1,12 @@
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 
 /**
@@ -29,12 +33,28 @@ class GamePanel extends JPanel {
     private static final String ZOMBIE_IMAGE = "Zombie.gif";
     // Filename of the 2-minute countdown timer sprite sheet (30-frame GIF)
     private static final String TIMER_IMAGE = "Timer.gif";
+    // Filename for the full-health heart icon in the HUD
+    private static final String HEART_IMAGE = "heart.png";
+    // Filename for the lost-health heart icon in the HUD
+    private static final String LOST_HEART_IMAGE = "lostHeart.png";
     // How long each timer frame is displayed before switching to the next
     private static final int TIMER_FRAME_INTERVAL_MS = 4000;
     // How often a new zombie spawns, in milliseconds (7 seconds)
     private static final int ZOMBIE_SPAWN_INTERVAL_MS = 7000;
     // Zombies are drawn 20% larger than the player sprite
     private static final double ZOMBIE_SIZE_FACTOR = 1.4;
+    // Total number of lives the player starts with
+    private static final int MAX_LIVES = 3;
+    // Width of each heart icon in the HUD (pixels)
+    private static final int HEART_WIDTH = 30;
+    // Height of each heart icon in the HUD (pixels)
+    private static final int HEART_HEIGHT = 30;
+    // Horizontal padding between heart icons
+    private static final int HEART_PADDING = 4;
+    // Distance from the right edge of the panel to the last heart
+    private static final int HEART_MARGIN_RIGHT = 10;
+    // Distance from the top edge of the panel to the top of the hearts
+    private static final int HEART_MARGIN_TOP = 10;
     // Source of randomness for picking spawn edges/positions
     private final java.util.Random random = new java.util.Random();
 
@@ -46,18 +66,37 @@ class GamePanel extends JPanel {
     private final Timer zombieSpawnTimer;
     // The 4-second interval that advances the timer sprite's frame
     private final Timer countdownTimer;
-    // Callback fired when the countdown reaches the end (game over)
-    private Runnable onGameOver;
+    // Callback fired when the game ends; receives the cause ("timer" or "lives")
+    private java.util.function.Consumer<String> onGameOver;
     // Set to true once the game has ended so all timers/listeners stop reacting
     private boolean gameOver;
+    // Number of lives the player has remaining (starts at MAX_LIVES)
+    private int lives;
+    // The full-health heart image loaded from HEART_IMAGE
+    private BufferedImage heartImg;
+    // The lost-health heart image loaded from LOST_HEART_IMAGE
+    private BufferedImage lostHeartImg;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         projectiles = new ArrayList<>();
         zombies = new ArrayList<>();
         gameOver = false;
+        lives = MAX_LIVES;
         setFocusable(true);
         setBackground(color);
+
+        // Load the heart icon images for the lives HUD
+        try {
+            heartImg = ImageIO.read(new File(HEART_IMAGE));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        try {
+            lostHeartImg = ImageIO.read(new File(LOST_HEART_IMAGE));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
 
         // The countdown timer is always the first entry in the sprite list so it
         // renders above the player but is still removed automatically when the
@@ -102,6 +141,8 @@ class GamePanel extends JPanel {
             }
             // Remove any zombie struck by a projectile (and that projectile)
             checkProjectileZombieCollisions();
+            // Check whether any zombie has collided with the player
+            checkZombiePlayerCollisions();
             repaint();
         });
         animationTimer.start();
@@ -123,7 +164,7 @@ class GamePanel extends JPanel {
                 return;
             }
             if (timerSprite.isLastFrame()) {
-                triggerGameOver();
+                triggerGameOver("timer");
             } else {
                 timerSprite.advanceFrame();
                 repaint();
@@ -133,19 +174,23 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Registers a callback to invoke when the countdown timer reaches the end
-     * of its final frame. Typically used by Main to switch to an "end" screen.
+     * Registers a callback to invoke when the game ends. The callback receives
+     * a string describing the cause: "timer" when the countdown runs out and
+     * "lives" when the player has lost all three hearts. Typically used by Main
+     * to switch to an "end" screen with the appropriate background color.
      */
-    public void setOnGameOver(Runnable action) {
+    public void setOnGameOver(java.util.function.Consumer<String> action) {
         this.onGameOver = action;
     }
 
     /*
      * Ends all game-screen functionality: stops every internal Swing timer,
      * clears every sprite/projectile/zombie, repaints the (now empty) panel,
-     * and notifies any registered game-over callback.
+     * and notifies any registered game-over callback. The cause parameter is
+     * forwarded to the callback so the listener (e.g. Main) can choose the
+     * appropriate end-screen styling.
      */
-    private void triggerGameOver() {
+    private void triggerGameOver(String cause) {
         gameOver = true;
         animationTimer.stop();
         zombieSpawnTimer.stop();
@@ -155,7 +200,7 @@ class GamePanel extends JPanel {
         zombies.clear();
         repaint();
         if (onGameOver != null) {
-            onGameOver.run();
+            onGameOver.accept(cause);
         }
     }
 
@@ -199,6 +244,76 @@ class GamePanel extends JPanel {
         }
         // Drop any projectiles that just landed a hit
         projectiles.removeIf(ProjectileSprite::isDead);
+    }
+
+    /*
+     * Detects collisions between zombies and the player using the same
+     * HITBOX_FACTOR-scaled hitbox system as projectile-zombie collisions.
+     * When a zombie's hitbox overlaps the player's hitbox, the zombie is
+     * removed and a life is lost. If lives reach zero, the game ends.
+     */
+    private void checkZombiePlayerCollisions() {
+        if (player == null || gameOver) {
+            return;
+        }
+        // Player's shrunk half-extents (same hitbox factor as projectiles/zombies)
+        double phw = player.getDrawWidth() * HITBOX_FACTOR / 2.0;
+        double phh = player.getDrawHeight() * HITBOX_FACTOR / 2.0;
+        double pcx = player.getCenterX();
+        double pcy = player.getCenterY();
+
+        boolean lifeLost = false;
+        for (java.util.Iterator<ZombieSprite> it = zombies.iterator(); it.hasNext();) {
+            ZombieSprite z = it.next();
+            // Zombie's shrunk half-extents
+            double zhw = z.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double zhh = z.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            // Axis-aligned overlap between the player and zombie hitboxes
+            if (Math.abs(pcx - z.getCenterX()) < (phw + zhw)
+                    && Math.abs(pcy - z.getCenterY()) < (phh + zhh)) {
+                it.remove(); // zombie is consumed by the collision
+                lifeLost = true;
+            }
+        }
+
+        if (lifeLost) {
+            lives--;
+            if (lives <= 0) {
+                lives = 0;
+                triggerGameOver("lives");
+            }
+        }
+    }
+
+    /*
+     * Draws the lives HUD in the top-right corner. Hearts are drawn right-to-left:
+     * lost hearts (shown as lostHeart.png) are drawn on the left side of the row
+     * and remaining hearts (shown as heart.png) on the right side, so the visual
+     * reads naturally as hearts being lost from left to right.
+     */
+    private void drawLivesHud(Graphics2D g) {
+        int totalHeartsWidth = MAX_LIVES * HEART_WIDTH + (MAX_LIVES - 1) * HEART_PADDING;
+        int startX = getWidth() - HEART_MARGIN_RIGHT - totalHeartsWidth;
+        int startY = HEART_MARGIN_TOP;
+
+        // Hearts are drawn left-to-right. The first (leftmost) hearts represent
+        // lost lives (lostHeart.png), the remaining ones represent current lives
+        // (heart.png). This makes lives deplete left-to-right visually.
+        int lostLives = MAX_LIVES - lives;
+        for (int i = 0; i < MAX_LIVES; i++) {
+            int hx = startX + i * (HEART_WIDTH + HEART_PADDING);
+            if (i < lostLives) {
+                // This position represents a lost life
+                if (lostHeartImg != null) {
+                    g.drawImage(lostHeartImg, hx, startY, HEART_WIDTH, HEART_HEIGHT, null);
+                }
+            } else {
+                // This position still has a full heart
+                if (heartImg != null) {
+                    g.drawImage(heartImg, hx, startY, HEART_WIDTH, HEART_HEIGHT, null);
+                }
+            }
+        }
     }
 
     /*
@@ -290,6 +405,10 @@ class GamePanel extends JPanel {
         // Draw projectiles on top of everything else
         for (ProjectileSprite p : projectiles) {
             p.draw((Graphics2D) g, p.getX(), p.getY(), getWidth(), getHeight());
+        }
+        // Draw the lives HUD (hearts) on top of all game elements
+        if (!gameOver) {
+            drawLivesHud((Graphics2D) g);
         }
     }
 

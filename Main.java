@@ -34,8 +34,9 @@ public class Main {
             // Initialize the white TitlePanel (no wizard sprite on the title screen)
             TitlePanel titlePanel = new TitlePanel(Color.WHITE);
 
-            // Initialize the light blue end screen, shown once the timer runs out.
-            // It deliberately has no other content.
+            // Initialize the end screen, shown when the game ends. Its background
+            // is set by the GamePanel's onGameOver callback based on the cause
+            // ("timer" -> light blue #ADD8E6, "lives" -> dark red #8B0000).
             JPanel endPanel = new JPanel();
             endPanel.setBackground(Color.decode("#ADD8E6"));
 
@@ -63,9 +64,19 @@ public class Main {
                 panel.requestFocusInWindow();
             });
 
-            // When the 2-minute countdown finishes, switch to the end screen
-            panel.setOnGameOver(() ->
-                    ((CardLayout) root.getLayout()).show(root, "end"));
+            // When the game ends (timer runs out or all lives lost), update the
+            // end screen's background color based on the cause and switch to it.
+            // Losing all lives shows a dark-red (#8B0000) end screen; running out
+            // the timer keeps the light-blue (#ADD8E6) end screen.
+            panel.setOnGameOver(cause -> {
+                if ("lives".equals(cause)) {
+                    endPanel.setBackground(Color.decode("#8B0000"));
+                } else {
+                    endPanel.setBackground(Color.decode("#ADD8E6"));
+                }
+                endPanel.repaint();
+                ((CardLayout) root.getLayout()).show(root, "end");
+            });
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
