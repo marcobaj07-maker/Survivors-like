@@ -117,6 +117,16 @@ class PixelSprite implements Sprite, KeyListener {
         }
     }
 
+    /*
+     * Clears the keyboard-driven movement offset so the next draw recenters the
+     * sprite. Used when a level is restarted so the wizard begins centered as it
+     * would on a fresh run.
+     */
+    public void resetPosition() {
+        offsetX = 0;
+        offsetY = 0;
+    }
+
     // Required by KeyListener; not used for movement.
     @Override
     public void keyReleased(KeyEvent e) {

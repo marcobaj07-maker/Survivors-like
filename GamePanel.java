@@ -27,6 +27,12 @@ class GamePanel extends JPanel {
     private final ArrayList<ZombieSprite> zombies;
     // The wizard sprite, used as the origin point for new projectiles
     private PixelSprite player;
+    // The single persistent player wizard owned by this panel. It is created
+    // (and registered as a KeyListener) exactly once in the constructor and
+    // reused across level restarts so key listeners are never stacked.
+    private PixelSprite wizard;
+    // Filename of the wizard (player) sprite
+    private static final String PLAYER_IMAGE = "WizardBasic.png";
     // Filename of the attack image used for projectiles
     private static final String ATTACK_IMAGE = "WizardBasicAttack.png";
     // Filename of the animated zombie sprite sheet (a multi-frame GIF)
@@ -46,20 +52,22 @@ class GamePanel extends JPanel {
     // Total number of lives the player starts with
     private static final int MAX_LIVES = 3;
     // Width of each heart icon in the HUD (pixels)
-    private static final int HEART_WIDTH = 30;
+    private static final int HEART_WIDTH = 60;
     // Height of each heart icon in the HUD (pixels)
-    private static final int HEART_HEIGHT = 30;
+    private static final int HEART_HEIGHT = 60;
     // Horizontal padding between heart icons
-    private static final int HEART_PADDING = 4;
+    private static final int HEART_PADDING = -15;
     // Distance from the right edge of the panel to the last heart
     private static final int HEART_MARGIN_RIGHT = 10;
     // Distance from the top edge of the panel to the top of the hearts
-    private static final int HEART_MARGIN_TOP = 10;
+    private static final int HEART_MARGIN_TOP = -15;
     // Source of randomness for picking spawn edges/positions
     private final java.util.Random random = new java.util.Random();
 
-    // The countdown-timer sprite drawn at the top-center of the game screen
-    private final TimerSprite timerSprite;
+    // The countdown-timer sprite drawn at the top-center of the game screen.
+    // Not final because each level restart rebuilds it so the countdown
+    // resets back to frame 0.
+    private TimerSprite timerSprite;
     // The animation loop that moves projectiles and zombies
     private final Timer animationTimer;
     // The periodic zombie spawner
@@ -103,6 +111,14 @@ class GamePanel extends JPanel {
         // game-over routine clears the sprite list.
         timerSprite = new TimerSprite(TIMER_IMAGE);
         sprites.add(timerSprite);
+
+        // Create the single persistent wizard once and register it as the player.
+        // The image is centered on screen by the sprite's draw logic, so the x/y
+        // values are placeholders. Registering here (rather than in Main) keeps a
+        // one-to-one relationship with its KeyListener across level restarts.
+        wizard = new PixelSprite(PLAYER_IMAGE, 0, 0);
+        addSprite(wizard);
+        setPlayer(wizard);
 
         // Pressing anywhere on the game screen fires a projectile from the
         // wizard toward the click position. There is no cooldown between shots.
@@ -181,6 +197,66 @@ class GamePanel extends JPanel {
      */
     public void setOnGameOver(java.util.function.Consumer<String> action) {
         this.onGameOver = action;
+    }
+
+    /*
+     * Clears every runtime game state back to the dormant first-run condition:
+     * all internal timers are stopped (so nothing moves or spawns behind an
+     * inactive card), the sprite/projectile/zombie lists are emptied, lives are
+     * refilled, and the countdown is reset. Used both when the game ends and
+     * when returning to the title screen, so sprites and functionality are fully
+     * off exactly as upon first running.
+     */
+    private void clearToDormantState() {
+        animationTimer.stop();
+        zombieSpawnTimer.stop();
+        countdownTimer.stop();
+
+        sprites.clear();
+        projectiles.clear();
+        zombies.clear();
+
+        gameOver = true;
+        lives = MAX_LIVES;
+
+        // Rebuild the countdown sprite so its frame reads full again.
+        timerSprite = new TimerSprite(TIMER_IMAGE);
+        sprites.add(timerSprite);
+
+        // Re-center the persistent wizard for the next level without ever
+        // re-registering it, which would stack duplicate KeyListeners.
+        wizard.resetPosition();
+    }
+
+    /*
+     * Restarts the level as if the user had just pressed a Level button on the
+     * title screen: clear back to a clean state, then arm and start every
+     * timer so a fresh, running level begins immediately.
+     */
+    public void startLevel() {
+        clearToDormantState();
+        // Restore the active, playable configuration: the wizard is on screen
+        // again as a sprite and the game is no longer flagged as over.
+        sprites.add(wizard);
+        setPlayer(wizard);
+        gameOver = false;
+
+        animationTimer.start();
+        zombieSpawnTimer.start();
+        countdownTimer.start();
+
+        repaint();
+    }
+
+    /*
+     * Resets all sprites and game functionality to the dormant first-run state
+     * (used when returning to the title screen). The panel keeps only the
+     * countdown sprite (off-screen behind the title card) and all timers are
+     * stopped, so nothing runs until the next level starts.
+     */
+    public void resetGame() {
+        clearToDormantState();
+        repaint();
     }
 
     /*

@@ -82,21 +82,17 @@ Result: REJECTED, the multi-frame zombie.gif file wasn't showing the animation. 
 Verified by: At first ran the file to see it not animated, then after saying the sprite wasn't animated and letting zoo edit the file saw several compilation bugs and errors.
 Went wrong: Knowledge gap/spec gap - I reverted all changes back to the point before zombies were even mentioned to be added. Reprompted: Use zombie.gif, an animated gif with several frames, to make animated zombie sprites spawn randomly around the edges of the screen every 7 seconds and chase the player at 20% of the projectile speed. The zombies should be 20% larger than the player sprite. All edits looked good, cleaner than the first try, so I re-ran and the zombies are animated and chase as they should, however they start the spawn timer on the title screen and pile up until the game screen is started. I told zoo this, and it correctly diagnosed and fixed the problem. Re-ran: works as intended.
 
-### Entry 5 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 5 — Zombies Attack & Lose Condition
+Prompt(s):   Implement a 3 life system where zombies colliding with the player at the same resized collision box as the projectile & zombie collision check removes a life, and losing all 3 lives ends all game screen functionality, removes all sprites, and pulls up the endPanel with the background color #8B0000. The lives should be shown on the game screen as 3 hearts side by side in the top right using heart.png, and when a life is lost a heart.png should be replaced by a lostHeart.png left to right as hearts are lost.
+Result:      ACCEPTED, it implemented the life counter & pngs correctly, and added a collision check between the player & zombies. When all 3 lives are lost, the game functionality does end and nothing but a red screen is visible (placeholder right now).
+Verified by: Ran Main.java and played the game, saw the lives update to lost lives when the zombies got me, and saw the screen go red when all 3 lives were lost. No clicking or WASD input did anything at that point, which is what is intended right now.
+Went wrong:  nothing
 
-### Entry 6 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 6 — Win & Lose Screens are functional
+Prompt(s):   Add a title screen and retry level button to both ending screens of the game, win or lose. The title screen button should pull up the title screen and keep all sprites and game functionality off like it is upon first running, and the retry level button should restart the level as if the user had just pressed the Level button on the title screen.
+Result:      ACCEPTED, it made resetGame() and startLevel() functions that are called on first play and repeatedly whenever the corresponding buttons are pressed, so the game is infinitely loopable now. The lose screen and win screen now both show Restart Level, a button that calls resetGame(), and Title Screen, a button that pulls the title screen panel to the front.
+Verified by: I ran the game, played it until win and pressed Title Screen to confirm it works and no input aside from clicking the buttons on that title screen does anything, then played until win and pressed Restart Level to confirm that full game functionality was maintained as if playing the level for the first time, then did the same thing while losing to confirm both win and lose screens work for both options.
+Went wrong:  nothing
 
 ### Entry 7 — <step name>
 Prompt(s):   what I asked (paste the key prompt, or summarize)
