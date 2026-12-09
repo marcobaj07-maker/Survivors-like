@@ -68,6 +68,22 @@ class TitlePanel extends JPanel {
     }
 
     /*
+     * Registers an action to run when the "Level 2" button is pressed.
+     * Used to switch from the title screen to the game screen.
+     */
+    public void setLevel2Action(Runnable action) {
+        level2Button.addActionListener(e -> action.run());
+    }
+
+    /*
+     * Registers an action to run when the "Level 3" button is pressed.
+     * Used to switch from the title screen to the game screen.
+     */
+    public void setLevel3Action(Runnable action) {
+        level3Button.addActionListener(e -> action.run());
+    }
+
+    /*
      * Positions the title and the three buttons. All are centered horizontally;
      * the title sits slightly above center and the buttons stack below it.
      */

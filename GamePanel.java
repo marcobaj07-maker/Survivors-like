@@ -72,6 +72,11 @@ class GamePanel extends JPanel {
     private final Timer animationTimer;
     // The periodic zombie spawner
     private final Timer zombieSpawnTimer;
+    // How much faster than the base rate zombies spawn on the current level
+    // (1.0 = Level 1, 2.0 = Level 2, 4.0 = Level 3). The spawner's delay is the
+    // base interval divided by this value, so a larger multiplier means a
+    // shorter interval and therefore faster spawning.
+    private double zombieSpawnMultiplier = 1.0;
     // The 4-second interval that advances the timer sprite's frame
     private final Timer countdownTimer;
     // Callback fired when the game ends; receives the cause ("timer" or "lives")
@@ -234,12 +239,29 @@ class GamePanel extends JPanel {
      * timer so a fresh, running level begins immediately.
      */
     public void startLevel() {
+        startLevel(1.0);
+    }
+
+    /*
+     * Starts a fresh level with a given zombie-spawn speed multiplier: the base
+     * ZOMBIE_SPAWN_INTERVAL_MS is divided by spawnMultiplier to set the spawner's
+     * interval, so a larger value spawns zombies faster (2.0 = twice as fast,
+     * 4.0 = four times as fast). The first spawn and every subsequent one use the
+     * scaled interval.
+     */
+    public void startLevel(double spawnMultiplier) {
         clearToDormantState();
         // Restore the active, playable configuration: the wizard is on screen
         // again as a sprite and the game is no longer flagged as over.
         sprites.add(wizard);
         setPlayer(wizard);
         gameOver = false;
+
+        // Scale the zombie spawner's interval by the requested multiplier.
+        zombieSpawnMultiplier = spawnMultiplier;
+        int spawnDelay = (int) (ZOMBIE_SPAWN_INTERVAL_MS / zombieSpawnMultiplier);
+        zombieSpawnTimer.setDelay(spawnDelay);
+        zombieSpawnTimer.setInitialDelay(spawnDelay);
 
         animationTimer.start();
         zombieSpawnTimer.start();

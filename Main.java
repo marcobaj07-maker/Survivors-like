@@ -83,10 +83,34 @@ public class Main {
             root.add(endPanel, "end");
             ((CardLayout) root.getLayout()).show(root, "title");
 
-            // Pressing "Level 1" starts a fresh level and switches to the green
-            // game screen, where the wizard is visible and moveable with WASD.
+            // Tracks the zombie-spawn speed multiplier for the currently selected
+            // level so "Retry Level" restarts the same level (1x = Level 1,
+            // 2x = Level 2, 4x = Level 3). Held in a one-element array because the
+            // button lambdas below both read and reassign it.
+            final double[] spawnMultiplier = {1.0};
+
+            // Pressing "Level 1" starts a fresh level at the base zombie-spawn
+            // rate and switches to the green game screen, where the wizard is
+            // visible and moveable with WASD.
             titlePanel.setLevel1Action(() -> {
-                panel.startLevel();
+                spawnMultiplier[0] = 1.0;
+                panel.startLevel(spawnMultiplier[0]);
+                ((CardLayout) root.getLayout()).show(root, "game");
+                panel.requestFocusInWindow();
+            });
+
+            // Pressing "Level 2" behaves like Level 1 but zombies spawn 2x as fast.
+            titlePanel.setLevel2Action(() -> {
+                spawnMultiplier[0] = 2.0;
+                panel.startLevel(spawnMultiplier[0]);
+                ((CardLayout) root.getLayout()).show(root, "game");
+                panel.requestFocusInWindow();
+            });
+
+            // Pressing "Level 3" behaves like Level 1 but zombies spawn 4x as fast.
+            titlePanel.setLevel3Action(() -> {
+                spawnMultiplier[0] = 4.0;
+                panel.startLevel(spawnMultiplier[0]);
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });
@@ -98,10 +122,10 @@ public class Main {
                 ((CardLayout) root.getLayout()).show(root, "title");
             });
 
-            // "Retry Level" restarts the level as if "Level 1" had just been
-            // pressed on the title screen.
+            // "Retry Level" restarts the level as if the same Level button had
+            // just been pressed on the title screen, keeping its spawn multiplier.
             retryButton.addActionListener(e -> {
-                panel.startLevel();
+                panel.startLevel(spawnMultiplier[0]);
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });
