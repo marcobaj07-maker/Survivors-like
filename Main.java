@@ -83,34 +83,41 @@ public class Main {
             root.add(endPanel, "end");
             ((CardLayout) root.getLayout()).show(root, "title");
 
-            // Tracks the zombie-spawn speed multiplier for the currently selected
-            // level so "Retry Level" restarts the same level (1x = Level 1,
-            // 2x = Level 2, 4x = Level 3). Held in a one-element array because the
-            // button lambdas below both read and reassign it.
+            // Tracks the zombie-spawn speed multiplier and game-screen background
+            // color for the currently selected level so "Retry Level" restarts the
+            // same level. Level 1 = 1x spawn rate / green (#2f7a30), Level 2 = 2x /
+            // teal (#0D5052), Level 3 = 4x / sand (#EDB380). Held in one-element
+            // arrays because the button lambdas below both read and reassign them.
             final double[] spawnMultiplier = {1.0};
+            final Color[] levelColor = {Color.decode("#2f7a30")};
 
             // Pressing "Level 1" starts a fresh level at the base zombie-spawn
             // rate and switches to the green game screen, where the wizard is
             // visible and moveable with WASD.
             titlePanel.setLevel1Action(() -> {
                 spawnMultiplier[0] = 1.0;
-                panel.startLevel(spawnMultiplier[0]);
+                levelColor[0] = Color.decode("#2f7a30");
+                panel.startLevel(spawnMultiplier[0], levelColor[0]);
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });
 
-            // Pressing "Level 2" behaves like Level 1 but zombies spawn 2x as fast.
+            // Pressing "Level 2" behaves like Level 1 but zombies spawn 2x as fast
+            // on a teal (#0D5052) background.
             titlePanel.setLevel2Action(() -> {
                 spawnMultiplier[0] = 2.0;
-                panel.startLevel(spawnMultiplier[0]);
+                levelColor[0] = Color.decode("#242F42");
+                panel.startLevel(spawnMultiplier[0], levelColor[0]);
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });
 
-            // Pressing "Level 3" behaves like Level 1 but zombies spawn 4x as fast.
+            // Pressing "Level 3" behaves like Level 1 but zombies spawn 4x as fast
+            // on a sand (#EDB380) background.
             titlePanel.setLevel3Action(() -> {
                 spawnMultiplier[0] = 4.0;
-                panel.startLevel(spawnMultiplier[0]);
+                levelColor[0] = Color.decode("#EDB380");
+                panel.startLevel(spawnMultiplier[0], levelColor[0]);
                 ((CardLayout) root.getLayout()).show(root, "game");
                 panel.requestFocusInWindow();
             });

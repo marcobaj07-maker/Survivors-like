@@ -239,7 +239,7 @@ class GamePanel extends JPanel {
      * timer so a fresh, running level begins immediately.
      */
     public void startLevel() {
-        startLevel(1.0);
+        startLevel(1.0, null);
     }
 
     /*
@@ -250,12 +250,27 @@ class GamePanel extends JPanel {
      * scaled interval.
      */
     public void startLevel(double spawnMultiplier) {
+        startLevel(spawnMultiplier, null);
+    }
+
+    /*
+     * Starts a fresh level with a given zombie-spawn speed multiplier and game
+     * background color. A null background leaves the panel's current color
+     * unchanged; a non-null one is applied so each level can have its own screen
+     * tint. Otherwise identical to startLevel(double).
+     */
+    public void startLevel(double spawnMultiplier, Color background) {
         clearToDormantState();
         // Restore the active, playable configuration: the wizard is on screen
         // again as a sprite and the game is no longer flagged as over.
         sprites.add(wizard);
         setPlayer(wizard);
         gameOver = false;
+
+        // Apply this level's background color when one was requested.
+        if (background != null) {
+            setBackground(background);
+        }
 
         // Scale the zombie spawner's interval by the requested multiplier.
         zombieSpawnMultiplier = spawnMultiplier;
