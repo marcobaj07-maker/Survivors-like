@@ -1,17 +1,28 @@
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 
 /**
  * PixelSprite class
- * An example sprite class that reads from a PNG file and has a default animation
+ * A sprite that loads an image file (single-frame PNG or multi-frame animated
+ * GIF), moves with WASD, and can have its artwork swapped at runtime (used by
+ * the upgrade system to switch between the basic wizard and the
+ * Fireball/Lightning/Shield variants). When the sprite has multiple frames
+ * they are cycled on every tick so the GIF animates continuously. The sprite
+ * can also be paused, which freezes both movement and animation while keeping
+ * the current frame on screen.
  *
  * @author Purdue CS
- * @version April 10, 2026
+ * @version December 10, 2026
  */
 
 class PixelSprite implements Sprite, KeyListener {
@@ -19,8 +30,14 @@ class PixelSprite implements Sprite, KeyListener {
     // x y coordinate
     private double x;
     private double y;
-    // Image to be rendered
-    private BufferedImage image;
+    // The decoded frames of the current image (one entry for a PNG)
+    private List<BufferedImage> frames = new ArrayList<>();
+    // Index of the frame currently being displayed
+    private int frameIndex;
+    // Ticks accumulated on the current frame before advancing the animation
+    private int animationTick;
+    // Number of ticks to hold each animation frame before advancing
+    private static final int ANIMATION_TICKS_PER_FRAME = 4;
     // Display scale factor (1.5 = 50% larger than the natural image size)
     private static final double SCALE = 1.5;
     // Distance (in pixels) the sprite travels for a single key press
@@ -31,25 +48,75 @@ class PixelSprite implements Sprite, KeyListener {
     // Scaled dimensions used in the most recent draw (used to find the center)
     private int drawW;
     private int drawH;
+    // When true, key presses are ignored and the animation is frozen
+    private boolean paused;
 
     /*
-     * PixelSprite constructor - takes an image filename, reads the image file and stores it.
-     * Sets starting x and y values
+     * PixelSprite constructor - takes an image filename, loads every frame of
+     * the image (a PNG yields one frame, an animated GIF yields all of them),
+     * and sets starting x and y values
      */
     public PixelSprite(String filename, int x, int y) {
         this.x = x;
         this.y = y;
-        try {
-            image = ImageIO.read(new File(filename));
+        loadFrames(filename);
+    }
+
+    /*
+     * Decodes every frame of the given image file (PNG or animated GIF) into
+     * the frames list and pre-computes the scaled dimensions from the first
+     * frame so the sprite's drawn size is known even before the first draw.
+     */
+    private void loadFrames(String filename) {
+        frames = new ArrayList<>();
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new File(filename))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (readers.hasNext()) {
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(iis);
+                    int count = reader.getNumImages(true);
+                    for (int i = 0; i < count; i++) {
+                        frames.add(reader.read(i));
+                    }
+                } finally {
+                    reader.dispose();
+                }
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }
-        // Pre-compute the scaled dimensions so the sprite's drawn size is known
-        // even before the first draw call (used for projectile/zombie sizing).
-        if (image != null) {
-            drawW = (int) Math.round(image.getWidth() * SCALE);
-            drawH = (int) Math.round(image.getHeight() * SCALE);
+        frameIndex = 0;
+        animationTick = 0;
+        recomputeSize();
+    }
+
+    /*
+     * Recomputes the scaled draw dimensions from the first frame. All frames of
+     * an animated GIF share the same dimensions, so the first is sufficient.
+     */
+    private void recomputeSize() {
+        if (!frames.isEmpty()) {
+            BufferedImage first = frames.get(0);
+            drawW = (int) Math.round(first.getWidth() * SCALE);
+            drawH = (int) Math.round(first.getHeight() * SCALE);
         }
+    }
+
+    /*
+     * Swaps the sprite's artwork at runtime (e.g. to the Fireball wizard). The
+     * movement offset is preserved so the wizard stays where it currently is.
+     */
+    public void setImageFile(String filename) {
+        loadFrames(filename);
+    }
+
+    /*
+     * Freezes or unfreezes the sprite: while paused, key presses are ignored
+     * and the animation loop does not advance frames.
+     */
+    public void setPaused(boolean paused) {
+        this.paused = paused;
     }
 
     // Width of the sprite as it is rendered on screen (post-scale)
@@ -63,19 +130,35 @@ class PixelSprite implements Sprite, KeyListener {
     }
 
     /*
+     * Advances the animation by one game tick. Called by GamePanel every
+     * animation frame; does nothing while paused so the sprite keeps showing
+     * the same frame while the game is frozen.
+     */
+    public void tick() {
+        if (paused || frames.size() <= 1) {
+            return;
+        }
+        animationTick++;
+        if (animationTick >= ANIMATION_TICKS_PER_FRAME) {
+            animationTick = 0;
+            frameIndex = (frameIndex + 1) % frames.size();
+        }
+    }
+
+    /*
      * Overrides interface draw method
-     * Renders the image centered on the panel. No animation is performed by
-     * code because the image files themselves are already animated.
+     * Renders the current animation frame centered on the panel.
      */
     @Override
     public void draw(Graphics2D g, double xx, double yy, int frameW, int frameH) {
-        if (image == null) {
+        if (frames.isEmpty()) {
             return;
         }
 
         // Compute the scaled dimensions (50% larger than the natural image size)
-        drawW = (int) Math.round(image.getWidth() * SCALE);
-        drawH = (int) Math.round(image.getHeight() * SCALE);
+        BufferedImage frame = frames.get(frameIndex);
+        drawW = (int) Math.round(frame.getWidth() * SCALE);
+        drawH = (int) Math.round(frame.getHeight() * SCALE);
 
         // Compute the top-left position that centers the image in the panel
         int px = (frameW - drawW) / 2;
@@ -89,16 +172,20 @@ class PixelSprite implements Sprite, KeyListener {
         this.x = px;
         this.y = py;
 
-        // Draw the image at the scaled size
-        g.drawImage(image, px, py, drawW, drawH, null);
+        // Draw the frame at the scaled size
+        g.drawImage(frame, px, py, drawW, drawH, null);
     }
 
     /*
      * Handles key presses to move the sprite.
      * w = forward (up), s = backward (down), a = left, d = right.
+     * While paused, input is ignored so the sprite holds its position.
      */
     @Override
     public void keyPressed(KeyEvent e) {
+        if (paused) {
+            return;
+        }
         switch (e.getKeyCode()) {
             case KeyEvent.VK_W:
                 offsetY -= MOVE_STEP; // forward / up
@@ -159,4 +246,3 @@ class PixelSprite implements Sprite, KeyListener {
         return this.y + drawH / 2.0;
     }
 }
-

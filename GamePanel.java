@@ -43,6 +43,30 @@ class GamePanel extends JPanel {
     private static final String HEART_IMAGE = "heart.png";
     // Filename for the lost-health heart icon in the HUD
     private static final String LOST_HEART_IMAGE = "lostHeart.png";
+
+    // ----- Upgrade artwork (player animated GIF + attack PNG) per upgrade -----
+    private static final String FIREBALL_PLAYER_GIF = "WizardFireball.gif";
+    private static final String LIGHTNING_PLAYER_GIF = "WizardLightning.gif";
+    private static final String SHIELD_PLAYER_GIF = "WizardShield.gif";
+    private static final String FIREBALL_ATTACK_PNG = "WizardFireballAttack.png";
+    private static final String LIGHTNING_ATTACK_PNG = "WizardLightningAttack.png";
+    // The Shield keeps the basic attack projectile; the shield art is reused only
+    // as the aura graphic drawn behind the player.
+    private static final String SHIELD_GRAPHIC_PNG = "WizardShieldAttack.png";
+
+    // Radius (pixels) within which a Fireball hit kills all zombies at once
+    private static final double FIREBALL_SPLASH_RADIUS = 60.0;
+    // Distance (pixels) a Lightning bolt chains from a struck zombie to the next
+    private static final double LIGHTNING_CHAIN_RADIUS = 30.0;
+    // Radius (pixels) around the player where the Shield aura slows zombies
+    private static final double SHIELD_SLOW_RADIUS = 150.0;
+    // Fraction of speed applied to zombies inside the Shield aura (0.5 = half)
+    private static final double SHIELD_SLOW_FACTOR = 0.5;
+    // Probability (0.0-1.0) the Shield lets the player keep a heart when hit
+    private static final double SHIELD_DODGE_CHANCE = 0.5;
+    // Shield aura graphic is drawn behind the player at this size multiple
+    private static final double SHIELD_GRAPHIC_SCALE = 4.0;
+
     // How long each timer frame is displayed before switching to the next
     private static final int TIMER_FRAME_INTERVAL_MS = 4000;
     // How often a new zombie spawns, in milliseconds (7 seconds)
@@ -61,6 +85,8 @@ class GamePanel extends JPanel {
     private static final int HEART_MARGIN_RIGHT = 10;
     // Distance from the top edge of the panel to the top of the hearts
     private static final int HEART_MARGIN_TOP = -15;
+    // How long into a level (ms) the upgrade pause triggers (60 seconds)
+    private static final int UPGRADE_PAUSE_AT_MS = 60000;
     // Source of randomness for picking spawn edges/positions
     private final java.util.Random random = new java.util.Random();
 
@@ -79,25 +105,45 @@ class GamePanel extends JPanel {
     private double zombieSpawnMultiplier = 1.0;
     // The 4-second interval that advances the timer sprite's frame
     private final Timer countdownTimer;
+    // One-shot timer that fires at the 60-second mark of each level to pause the
+    // game and offer the upgrade. Not repeats(); the single upgrade happens once.
+    private final Timer upgradeTimer;
     // Callback fired when the game ends; receives the cause ("timer" or "lives")
     private java.util.function.Consumer<String> onGameOver;
     // Set to true once the game has ended so all timers/listeners stop reacting
     private boolean gameOver;
+    // True while the upgrade menu is open: all gameplay is frozen but the level
+    // is not ended, so sprites stay visible behind a translucent overlay.
+    private boolean paused;
+    // The currently selected attack type ("basic", "fireball", "lightning",
+    // "shield"). Determines the projectile image and its collision behavior.
+    private String attackType = "basic";
+    // Filename of the attack image currently used for new projectiles.
+    private String attackImageFile = ATTACK_IMAGE;
+    // Translucent white panel (with the upgrade buttons) shown during a pause.
+    private UpgradeOverlay upgradeOverlay;
     // Number of lives the player has remaining (starts at MAX_LIVES)
     private int lives;
     // The full-health heart image loaded from HEART_IMAGE
     private BufferedImage heartImg;
     // The lost-health heart image loaded from LOST_HEART_IMAGE
     private BufferedImage lostHeartImg;
+    // The shield aura graphic (SHIELD_GRAPHIC_PNG) drawn behind the player when
+    // the Shield upgrade is active
+    private BufferedImage shieldImg;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         projectiles = new ArrayList<>();
         zombies = new ArrayList<>();
         gameOver = false;
+        paused = false;
         lives = MAX_LIVES;
         setFocusable(true);
         setBackground(color);
+        // OverlayLayout lets the upgrade overlay paint on top of the sprites this
+        // panel draws itself, and to capture mouse clicks only while it is shown.
+        setLayout(new OverlayLayout(this));
 
         // Load the heart icon images for the lives HUD
         try {
@@ -107,6 +153,12 @@ class GamePanel extends JPanel {
         }
         try {
             lostHeartImg = ImageIO.read(new File(LOST_HEART_IMAGE));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        // Load the shield aura graphic used by the Shield upgrade
+        try {
+            shieldImg = ImageIO.read(new File(SHIELD_GRAPHIC_PNG));
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -125,6 +177,11 @@ class GamePanel extends JPanel {
         addSprite(wizard);
         setPlayer(wizard);
 
+        // Build the translucent upgrade overlay (hidden until the 60-second mark).
+        upgradeOverlay = new UpgradeOverlay();
+        add(upgradeOverlay);
+        upgradeOverlay.setVisible(false);
+
         // Pressing anywhere on the game screen fires a projectile from the
         // wizard toward the click position. There is no cooldown between shots.
         // Using mousePressed (instead of mouseClicked) ensures every press
@@ -132,7 +189,7 @@ class GamePanel extends JPanel {
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
-                if (gameOver) {
+                if (gameOver || paused) {
                     return;
                 }
                 shootAt(e.getX(), e.getY());
@@ -142,11 +199,13 @@ class GamePanel extends JPanel {
         // Sets a basic timer that advances projectiles, chases zombies, and
         // repaints on a set interval
         animationTimer = new Timer(64, e -> {
-            if (gameOver) {
+            if (gameOver || paused) {
                 return;
             }
             int w = getWidth();
             int h = getHeight();
+            // Advance the wizard's animation (and ignore nothing while playing)
+            wizard.tick();
             // Advance every projectile and drop the ones that left the screen
             for (ProjectileSprite p : projectiles) {
                 p.move(w, h);
@@ -156,6 +215,13 @@ class GamePanel extends JPanel {
             if (player != null) {
                 double px = player.getCenterX();
                 double py = player.getCenterY();
+                // The Shield aura slows zombies near the player before they move
+                if ("shield".equals(attackType)) {
+                    for (ZombieSprite z : zombies) {
+                        double d = Math.hypot(z.getCenterX() - px, z.getCenterY() - py);
+                        z.setSpeedFactor(d <= SHIELD_SLOW_RADIUS ? SHIELD_SLOW_FACTOR : 1.0);
+                    }
+                }
                 for (ZombieSprite z : zombies) {
                     z.move(px, py);
                 }
@@ -170,7 +236,7 @@ class GamePanel extends JPanel {
 
         // Spawn a new zombie at a random screen edge every 7 seconds
         zombieSpawnTimer = new Timer(ZOMBIE_SPAWN_INTERVAL_MS, e -> {
-            if (!gameOver) {
+            if (!gameOver && !paused) {
                 spawnZombie();
             }
         });
@@ -181,7 +247,7 @@ class GamePanel extends JPanel {
         // while the last frame is already showing, that means the last frame
         // has been on screen for its full 4-second window: end the game.
         countdownTimer = new Timer(TIMER_FRAME_INTERVAL_MS, e -> {
-            if (gameOver || !isShowing()) {
+            if (gameOver || paused || !isShowing()) {
                 return;
             }
             if (timerSprite.isLastFrame()) {
@@ -192,6 +258,10 @@ class GamePanel extends JPanel {
             }
         });
         countdownTimer.start();
+
+        // Fire once, 60 seconds into each level, to open the upgrade menu.
+        upgradeTimer = new Timer(UPGRADE_PAUSE_AT_MS, e -> enterUpgradePause());
+        upgradeTimer.setRepeats(false);
     }
 
     /*
@@ -216,13 +286,23 @@ class GamePanel extends JPanel {
         animationTimer.stop();
         zombieSpawnTimer.stop();
         countdownTimer.stop();
+        upgradeTimer.stop();
 
         sprites.clear();
         projectiles.clear();
         zombies.clear();
 
         gameOver = true;
+        paused = false;
         lives = MAX_LIVES;
+        // A fresh level always begins with the basic wizard and basic attack.
+        attackType = "basic";
+        attackImageFile = ATTACK_IMAGE;
+        wizard.setImageFile(PLAYER_IMAGE);
+        wizard.setPaused(false);
+        if (upgradeOverlay != null) {
+            upgradeOverlay.setVisible(false);
+        }
 
         // Rebuild the countdown sprite so its frame reads full again.
         timerSprite = new TimerSprite(TIMER_IMAGE);
@@ -266,6 +346,7 @@ class GamePanel extends JPanel {
         sprites.add(wizard);
         setPlayer(wizard);
         gameOver = false;
+        paused = false;
 
         // Apply this level's background color when one was requested.
         if (background != null) {
@@ -281,6 +362,9 @@ class GamePanel extends JPanel {
         animationTimer.start();
         zombieSpawnTimer.start();
         countdownTimer.start();
+        // Arm the one-shot upgrade pause for the 60-second mark of this level.
+        upgradeTimer.setInitialDelay(UPGRADE_PAUSE_AT_MS);
+        upgradeTimer.start();
 
         repaint();
     }
@@ -297,6 +381,74 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Freezes all gameplay for the upgrade selection. Every gameplay timer is
+     * stopped so nothing moves, spawns, or counts down, the wizard's animation is
+     * paused, and the translucent overlay is shown on top of the still-visible
+     * sprites. The single 60-second upgrade window means the upgrade timer is
+     * left stopped (it does not repeat within a level).
+     */
+    private void enterUpgradePause() {
+        if (gameOver || paused) {
+            return;
+        }
+        paused = true;
+        animationTimer.stop();
+        zombieSpawnTimer.stop();
+        countdownTimer.stop();
+        wizard.setPaused(true);
+        // Make the translucent veil visible and force a re-layout so
+        // OverlayLayout stretches it to the full screen before repainting.
+        upgradeOverlay.setVisible(true);
+        revalidate();
+        repaint();
+    }
+
+    /*
+     * Applies the chosen upgrade: swaps the wizard to its animated GIF, sets the
+     * projectile attack image and behavior, then resumes all gameplay and hides
+     * the overlay.
+     */
+    private void applyUpgrade(String type) {
+        attackType = type;
+        switch (type) {
+            case "fireball":
+                wizard.setImageFile(FIREBALL_PLAYER_GIF);
+                attackImageFile = FIREBALL_ATTACK_PNG;
+                break;
+            case "lightning":
+                wizard.setImageFile(LIGHTNING_PLAYER_GIF);
+                attackImageFile = LIGHTNING_ATTACK_PNG;
+                break;
+            case "shield":
+                wizard.setImageFile(SHIELD_PLAYER_GIF);
+                // Shield keeps the basic attack projectile; its aura graphic is
+                // drawn behind the player instead (see paintComponent).
+                attackImageFile = ATTACK_IMAGE;
+                break;
+            default:
+                break;
+        }
+        resumeFromPause();
+    }
+
+    /*
+     * Unfreezes gameplay after an upgrade is chosen: hide the overlay, resume the
+     * wizard's animation, and restart the animation/spawn/countdown timers.
+     */
+    private void resumeFromPause() {
+        paused = false;
+        upgradeOverlay.setVisible(false);
+        revalidate();
+        wizard.setPaused(false);
+        if (!gameOver) {
+            animationTimer.start();
+            zombieSpawnTimer.start();
+            countdownTimer.start();
+        }
+        repaint();
+    }
+
+    /*
      * Ends all game-screen functionality: stops every internal Swing timer,
      * clears every sprite/projectile/zombie, repaints the (now empty) panel,
      * and notifies any registered game-over callback. The cause parameter is
@@ -308,9 +460,13 @@ class GamePanel extends JPanel {
         animationTimer.stop();
         zombieSpawnTimer.stop();
         countdownTimer.stop();
+        upgradeTimer.stop();
         sprites.clear();
         projectiles.clear();
         zombies.clear();
+        if (upgradeOverlay != null) {
+            upgradeOverlay.setVisible(false);
+        }
         repaint();
         if (onGameOver != null) {
             onGameOver.accept(cause);
@@ -321,17 +477,18 @@ class GamePanel extends JPanel {
     // collisions. The GIF/PNG artwork has a lot of transparent margin, so using
     // the full box makes hits trigger early; this shrinks the test to roughly
     // the visible sprite (0.5 = half-width/tall box centered on each sprite).
-    private static final double HITBOX_FACTOR = 0.2;
+    private static final double HITBOX_FACTOR = 0.35;
 
     /*
      * Detects collisions between live projectiles and zombies. Each sprite gets
      * a hitbox centered on its own center, scaled by HITBOX_FACTOR so the
      * transparent image margins don't cause premature hits. When a projectile's
-     * hitbox overlaps a zombie's hitbox, both are removed: the projectile is
-     * marked dead and the zombie is dropped from its list. A projectile can only
-     * hit one zombie per frame, so it stops checking once it lands a hit. Uses
-     * an explicit iterator when removing zombies to avoid a
-     * ConcurrentModificationException.
+     * hitbox overlaps a zombie's hitbox, the projectile is consumed and the
+     * zombies struck depend on the current attack: Fireball kills everything
+     * within FIREBALL_SPLASH_RADIUS of the hit, Lightning chains outward
+     * killing zombies within LIGHTNING_CHAIN_RADIUS of each struck zombie, and
+     * Basic/Shield kill only the directly hit zombie. Uses explicit iterators
+     * when removing zombies to avoid ConcurrentModificationException.
      */
     private void checkProjectileZombieCollisions() {
         for (ProjectileSprite p : projectiles) {
@@ -350,7 +507,9 @@ class GamePanel extends JPanel {
                 if (Math.abs(p.getCenterX() - z.getCenterX()) < (phw + zhw)
                         && Math.abs(p.getCenterY() - z.getCenterY()) < (phh + zhh)) {
                     p.kill();    // projectile is removed on the next sweep
-                    it.remove(); // zombie removed immediately
+                    // The hit zombie is removed, and depending on the attack the
+                    // effect spreads to nearby zombies.
+                    applyAttackEffect(z);
                     break;       // this projectile is consumed by the hit
                 }
             }
@@ -360,10 +519,65 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Removes the directly-hit zombie and applies the current attack's splash or
+     * chain behavior to the rest of the horde. Fireball kills every zombie within
+     * FIREBALL_SPLASH_RADIUS of the impact point. Lightning repeatedly kills any
+     * zombie within LIGHTNING_CHAIN_RADIUS of a zombie that was just killed,
+     * chaining outward until no more zombies are in range. Basic and Shield only
+     * remove the single struck zombie.
+     */
+    private void applyAttackEffect(ZombieSprite hit) {
+        double impactX = hit.getCenterX();
+        double impactY = hit.getCenterY();
+        zombies.remove(hit);
+
+        switch (attackType) {
+            case "fireball": {
+                // Kill all zombies within the splash radius of the impact point.
+                zombies.removeIf(z ->
+                        Math.hypot(z.getCenterX() - impactX, z.getCenterY() - impactY)
+                                <= FIREBALL_SPLASH_RADIUS);
+                break;
+            }
+            case "lightning": {
+                // Chain outward: keep killing any zombie within the chain radius of
+                // a zombie that just got struck, until the wave reaches no one new.
+                java.util.ArrayDeque<ZombieSprite> frontier = new java.util.ArrayDeque<>();
+                frontier.add(hit);
+                java.util.Set<ZombieSprite> struck =
+                        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                struck.add(hit);
+                while (!frontier.isEmpty()) {
+                    ZombieSprite src = frontier.poll();
+                    double sx = src.getCenterX();
+                    double sy = src.getCenterY();
+                    for (ZombieSprite z : new ArrayList<>(zombies)) {
+                        if (struck.contains(z)) {
+                            continue;
+                        }
+                        if (Math.hypot(z.getCenterX() - sx, z.getCenterY() - sy)
+                                <= LIGHTNING_CHAIN_RADIUS) {
+                            struck.add(z);
+                            frontier.add(z);
+                            zombies.remove(z);
+                        }
+                    }
+                }
+                break;
+            }
+            default:
+                // "basic" and "shield" strikes only kill the directly hit zombie.
+                break;
+        }
+    }
+
+    /*
      * Detects collisions between zombies and the player using the same
      * HITBOX_FACTOR-scaled hitbox system as projectile-zombie collisions.
      * When a zombie's hitbox overlaps the player's hitbox, the zombie is
-     * removed and a life is lost. If lives reach zero, the game ends.
+     * removed. The Shield upgrade gives the player a SHIELD_DODGE_CHANCE
+     * probability of avoiding the heart loss. If a life is lost and lives reach
+     * zero, the game ends.
      */
     private void checkZombiePlayerCollisions() {
         if (player == null || gameOver) {
@@ -375,7 +589,7 @@ class GamePanel extends JPanel {
         double pcx = player.getCenterX();
         double pcy = player.getCenterY();
 
-        boolean lifeLost = false;
+        boolean zombieHitPlayer = false;
         for (java.util.Iterator<ZombieSprite> it = zombies.iterator(); it.hasNext();) {
             ZombieSprite z = it.next();
             // Zombie's shrunk half-extents
@@ -385,16 +599,24 @@ class GamePanel extends JPanel {
             if (Math.abs(pcx - z.getCenterX()) < (phw + zhw)
                     && Math.abs(pcy - z.getCenterY()) < (phh + zhh)) {
                 it.remove(); // zombie is consumed by the collision
-                lifeLost = true;
+                zombieHitPlayer = true;
             }
         }
 
-        if (lifeLost) {
-            lives--;
-            if (lives <= 0) {
-                lives = 0;
-                triggerGameOver("lives");
-            }
+        if (!zombieHitPlayer) {
+            return;
+        }
+
+        // The Shield gives a chance to dodge the hit entirely (keep the heart).
+        if ("shield".equals(attackType)
+                && random.nextDouble() < SHIELD_DODGE_CHANCE) {
+            return;
+        }
+
+        lives--;
+        if (lives <= 0) {
+            lives = 0;
+            triggerGameOver("lives");
         }
     }
 
@@ -493,13 +715,14 @@ class GamePanel extends JPanel {
 
     /*
      * Creates a projectile at the wizard's center and aims it toward the
-     * given target point. No-op until the player sprite is set.
+     * given target point, using the attack image for the current upgrade.
+     * No-op until the player sprite is set.
      */
     private void shootAt(int targetX, int targetY) {
         if (player == null) {
             return;
         }
-        projectiles.add(new ProjectileSprite(ATTACK_IMAGE,
+        projectiles.add(new ProjectileSprite(attackImageFile,
                 player.getCenterX(), player.getCenterY(), targetX, targetY));
     }
 
@@ -507,6 +730,16 @@ class GamePanel extends JPanel {
     protected void paintComponent(Graphics g) {
         // This super call is required!
         super.paintComponent(g);
+        // When the Shield upgrade is active, draw its aura graphic behind the
+        // player (so the wizard stays visible on top of it), sized 4x the player.
+        if ("shield".equals(attackType) && shieldImg != null && player != null) {
+            int sw = (int) Math.round(player.getDrawWidth() * SHIELD_GRAPHIC_SCALE);
+            int sh = (int) Math.round(shieldImg.getHeight()
+                    * (sw / (double) shieldImg.getWidth()));
+            int sx = (int) Math.round(player.getCenterX() - sw / 2.0);
+            int sy = (int) Math.round(player.getCenterY() - sh / 2.0);
+            g.drawImage(shieldImg, sx, sy, sw, sh, null);
+        }
         // Loop through sprites and call draw on each
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
@@ -522,6 +755,95 @@ class GamePanel extends JPanel {
         // Draw the lives HUD (hearts) on top of all game elements
         if (!gameOver) {
             drawLivesHud((Graphics2D) g);
+        }
+    }
+
+    /*
+     * UpgradeOverlay
+     * A translucent white panel that fills the game screen while the game is
+     * paused at the 60-second mark. The background is drawn at partial opacity so
+     * the frozen sprites remain mostly visible behind it. It shows a centered
+     * "Choose your upgrade" heading at the top and three buttons (Fireball,
+     * Lightning, Shield) centered horizontally in the middle. Choosing an upgrade
+     * applies it and resumes the game.
+     */
+    private class UpgradeOverlay extends JPanel {
+        UpgradeOverlay() {
+            setLayout(null);
+            setOpaque(false); // we paint our own translucent background
+
+            JLabel heading = new JLabel("Choose your upgrade", SwingConstants.CENTER);
+            heading.setFont(new Font("SansSerif", Font.BOLD, 32));
+            heading.setForeground(Color.BLACK);
+
+            JButton fireballBtn = new JButton("Fireball");
+            JButton lightningBtn = new JButton("Lightning");
+            JButton shieldBtn = new JButton("Shield");
+
+            fireballBtn.addActionListener(e -> applyUpgrade("fireball"));
+            lightningBtn.addActionListener(e -> applyUpgrade("lightning"));
+            shieldBtn.addActionListener(e -> applyUpgrade("shield"));
+
+            add(heading);
+            add(fireballBtn);
+            add(lightningBtn);
+            add(shieldBtn);
+
+            // Lay the children out whenever the overlay is resized to the panel.
+            addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    doLayoutChildren(heading, fireballBtn, lightningBtn, shieldBtn);
+                }
+            });
+        }
+
+        /*
+         * Positions the heading at the top-center and the three upgrade buttons in
+         * a single row centered both horizontally and vertically within the panel.
+         */
+        private void doLayoutChildren(JComponent heading, JButton... buttons) {
+            int w = getWidth();
+            int h = getHeight();
+            int headingH = 44;
+            heading.setBounds(0, 40, w, headingH);
+
+            int btnW = 140;
+            int btnH = 48;
+            int gap = 24;
+            int totalW = buttons.length * btnW + (buttons.length - 1) * gap;
+            int startX = (w - totalW) / 2;
+            int btnY = (h - btnH) / 2;
+            for (int i = 0; i < buttons.length; i++) {
+                buttons[i].setBounds(startX + i * (btnW + gap), btnY, btnW, btnH);
+            }
+        }
+
+        // Paint the translucent white veil behind the heading and buttons.
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setColor(new Color(255, 255, 255, 190));
+            g2.fillRect(0, 0, getWidth(), getHeight());
+            g2.dispose();
+        }
+
+        // Report the parent panel's size in every dimension so OverlayLayout
+        // stretches this overlay (the translucent veil + buttons) to fill the
+        // whole game screen rather than shrinking to its children.
+        @Override
+        public Dimension getPreferredSize() {
+            return GamePanel.this.getSize();
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return GamePanel.this.getSize();
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return GamePanel.this.getSize();
         }
     }
 

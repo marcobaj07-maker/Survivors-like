@@ -32,6 +32,21 @@ class ZombieSprite implements Sprite {
     // Ticks accumulated on the current frame
     private int animationTick;
 
+    // Multiplier applied to this zombie's speed (1.0 = normal, 0.5 = slowed).
+    // GamePanel updates it every tick so abilities like the Shield aura can
+    // slow nearby zombies.
+    private double speedFactor = 1.0;
+
+    // The sprite art has transparent margins and the visible body is not
+    // centered in the image box, so collisions computed from the box center
+    // sit above/left of the body and only the "upper portion" of a zombie ever
+    // registers a hit. bodyOffX/bodyOffY are fractional offsets (-0.5..0.5 of
+    // the drawn size) from the box center to the center of the opaque body,
+    // measured once from the first frame, and used by getCenterX/getCenterY so
+    // hit detection lines up with what is actually visible on screen.
+    private double bodyOffX;
+    private double bodyOffY;
+
     // Scaled image dimensions, computed once the first frame is loaded
     private int drawW;
     private int drawH;
@@ -67,11 +82,45 @@ class ZombieSprite implements Sprite {
             BufferedImage first = frames.get(0);
             drawW = size;
             drawH = (int) Math.round(size * (first.getHeight() / (double) first.getWidth()));
+            computeBodyOffset(first);
         }
 
         // Center the spawn point on (startX, startY)
         this.x = startX - drawW / 2.0;
         this.y = startY - drawH / 2.0;
+    }
+
+    /*
+     * Measures the bounding box of the frame's non-transparent pixels and stores
+     * the offset from the frame's geometric center to that box's center as a
+     * fraction of the frame size. getCenterX/getCenterY apply this so the
+     * collision point matches the zombie's visible body rather than its padded
+     * image box.
+     */
+    private void computeBodyOffset(BufferedImage frame) {
+        int w = frame.getWidth();
+        int h = frame.getHeight();
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int py = 0; py < h; py++) {
+            for (int px = 0; px < w; px++) {
+                if ((frame.getRGB(px, py) >>> 24) > 20) {
+                    if (px < minX) minX = px;
+                    if (px > maxX) maxX = px;
+                    if (py < minY) minY = py;
+                    if (py > maxY) maxY = py;
+                }
+            }
+        }
+        // If the frame is fully transparent, fall back to the box center.
+        if (maxX < minX || maxY < minY) {
+            bodyOffX = 0;
+            bodyOffY = 0;
+            return;
+        }
+        double bodyCx = (minX + maxX) / 2.0;
+        double bodyCy = (minY + maxY) / 2.0;
+        bodyOffX = (bodyCx - w / 2.0) / w;
+        bodyOffY = (bodyCy - h / 2.0) / h;
     }
 
     /*
@@ -86,7 +135,7 @@ class ZombieSprite implements Sprite {
         double dy = playerCenterY - cy;
         double len = Math.hypot(dx, dy);
         if (len > 0) {
-            double speed = ProjectileSprite.getSpeed() * 0.2;
+            double speed = ProjectileSprite.getSpeed() * 0.2 * speedFactor;
             x += dx / len * speed;
             y += dy / len * speed;
         }
@@ -114,14 +163,21 @@ class ZombieSprite implements Sprite {
         g.drawImage(frame, (int) Math.round(x), (int) Math.round(y), drawW, drawH, null);
     }
 
-    // Horizontal center of the zombie
-    public double getCenterX() {
-        return x + drawW / 2.0;
+    // Sets this zombie's speed multiplier (1.0 = normal, 0.5 = half speed).
+    public void setSpeedFactor(double factor) {
+        this.speedFactor = factor;
     }
 
-    // Vertical center of the zombie
+    // Horizontal center of the zombie's visible body (box center adjusted by the
+    // measured opaque offset).
+    public double getCenterX() {
+        return x + drawW / 2.0 + bodyOffX * drawW;
+    }
+
+    // Vertical center of the zombie's visible body (box center adjusted by the
+    // measured opaque offset).
     public double getCenterY() {
-        return y + drawH / 2.0;
+        return y + drawH / 2.0 + bodyOffY * drawH;
     }
 
     // Scaled width of the zombie's bounding box
