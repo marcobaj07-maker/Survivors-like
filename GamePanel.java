@@ -55,7 +55,7 @@ class GamePanel extends JPanel {
     private static final String SHIELD_GRAPHIC_PNG = "WizardShieldAttack.png";
 
     // Radius (pixels) within which a Fireball hit kills all zombies at once
-    private static final double FIREBALL_SPLASH_RADIUS = 60.0;
+    private static final double FIREBALL_SPLASH_RADIUS = 120.0;
     // Distance (pixels) a Lightning bolt chains from a struck zombie to the next
     private static final double LIGHTNING_CHAIN_RADIUS = 30.0;
     // Radius (pixels) around the player where the Shield aura slows zombies
@@ -73,6 +73,22 @@ class GamePanel extends JPanel {
     private static final int ZOMBIE_SPAWN_INTERVAL_MS = 7000;
     // Zombies are drawn 20% larger than the player sprite
     private static final double ZOMBIE_SIZE_FACTOR = 1.4;
+    // Filename of the animated skeleton sprite sheet (a multi-frame GIF)
+    private static final String SKELETON_IMAGE = "Skeleton.gif";
+    // Filename of the arrow projectile fired by skeletons
+    private static final String ARROW_IMAGE = "arrow.png";
+    // Skeletons are drawn the same size as zombies
+    private static final double SKELETON_SIZE_FACTOR = 1.4;
+    // Each skeleton fires an arrow every 3 seconds after spawning
+    private static final int SKELETON_FIRE_INTERVAL_MS = 3000;
+    // Length of one animation-timer tick, used to convert ms into tick counts
+    private static final int ANIMATION_TICK_MS = 64;
+    // Skeleton spawn intervals (ms) per level/half:
+    //   Level 2 second half (after upgrade): every 7s.
+    //   Level 3 first half: every 5s. Level 3 second half: every 3.5s.
+    private static final int SKELETON_L2_SECOND_MS = 7000;
+    private static final int SKELETON_L3_FIRST_MS = 5000;
+    private static final int SKELETON_L3_SECOND_MS = 3500;
     // Total number of lives the player starts with
     private static final int MAX_LIVES = 3;
     // Width of each heart icon in the HUD (pixels)
@@ -131,11 +147,23 @@ class GamePanel extends JPanel {
     // The shield aura graphic (SHIELD_GRAPHIC_PNG) drawn behind the player when
     // the Shield upgrade is active
     private BufferedImage shieldImg;
+    // A list of active skeletons chasing the player and firing arrows
+    private final ArrayList<SkeletonSprite> skeletons;
+    // A list of enemy arrows currently in flight
+    private final ArrayList<ArrowSprite> arrows;
+    // The periodic skeleton spawner
+    private final Timer skeletonSpawnTimer;
+    // The level currently being played (1, 2, or 3); drives skeleton spawning.
+    private int currentLevel = 1;
+    // True once the upgrade has been chosen, marking the level's "second half".
+    private boolean upgraded = false;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         projectiles = new ArrayList<>();
         zombies = new ArrayList<>();
+        skeletons = new ArrayList<>();
+        arrows = new ArrayList<>();
         gameOver = false;
         paused = false;
         lives = MAX_LIVES;
@@ -245,10 +273,36 @@ class GamePanel extends JPanel {
                     z.move(px, py);
                 }
             }
+            // Make every skeleton chase the player and fire an arrow on cooldown
+            if (player != null) {
+                double px = player.getCenterX();
+                double py = player.getCenterY();
+                for (SkeletonSprite sk : skeletons) {
+                    sk.move(px, py);
+                    if (sk.shouldFireAndReset()) {
+                        arrows.add(new ArrowSprite(ARROW_IMAGE,
+                                sk.getCenterX(), sk.getCenterY(), px, py));
+                    }
+                }
+            }
+            // Advance every enemy arrow and drop the ones that left the screen
+            int aw = getWidth();
+            int ah = getHeight();
+            for (ArrowSprite a : arrows) {
+                a.move(aw, ah);
+            }
+            arrows.removeIf(ArrowSprite::isDead);
             // Remove any zombie struck by a projectile (and that projectile)
             checkProjectileZombieCollisions();
+            // Remove any skeleton struck by a projectile (and that projectile)
+            checkProjectileSkeletonCollisions();
+            // Remove any enemy arrow struck by a player projectile (and that arrow)
+            checkProjectileArrowCollisions();
             // Check whether any zombie has collided with the player
             checkZombiePlayerCollisions();
+            // Check whether any skeleton or arrow has collided with the player
+            checkSkeletonPlayerCollisions();
+            checkArrowPlayerCollisions();
             repaint();
         });
         animationTimer.start();
@@ -260,6 +314,16 @@ class GamePanel extends JPanel {
             }
         });
         zombieSpawnTimer.start();
+
+        // The skeleton spawner is created here but its interval and started/stopped
+        // state are driven by startLevel/applyUpgrade depending on the level and
+        // whether the upgrade has been chosen (the "second half" of a level).
+        skeletonSpawnTimer = new Timer(SKELETON_L2_SECOND_MS, e -> {
+            if (!gameOver && !paused) {
+                spawnSkeleton();
+            }
+        });
+        skeletonSpawnTimer.setRepeats(true);
 
         // Advance the countdown timer by one GIF frame every 4 seconds, but
         // only while the game screen is actually visible. When the tick fires
@@ -304,16 +368,20 @@ class GamePanel extends JPanel {
     private void clearToDormantState() {
         animationTimer.stop();
         zombieSpawnTimer.stop();
+        skeletonSpawnTimer.stop();
         countdownTimer.stop();
         upgradeTimer.stop();
 
         sprites.clear();
         projectiles.clear();
         zombies.clear();
+        skeletons.clear();
+        arrows.clear();
 
         gameOver = true;
         paused = false;
         lives = MAX_LIVES;
+        upgraded = false;
         // A fresh level always begins with the basic wizard and basic attack.
         attackType = "basic";
         attackImageFile = ATTACK_IMAGE;
@@ -374,18 +442,67 @@ class GamePanel extends JPanel {
 
         // Scale the zombie spawner's interval by the requested multiplier.
         zombieSpawnMultiplier = spawnMultiplier;
+        currentLevel = levelFromMultiplier(spawnMultiplier);
         int spawnDelay = (int) (ZOMBIE_SPAWN_INTERVAL_MS / zombieSpawnMultiplier);
         zombieSpawnTimer.setDelay(spawnDelay);
         zombieSpawnTimer.setInitialDelay(spawnDelay);
+animationTimer.start();
+zombieSpawnTimer.start();
+countdownTimer.start();
+// Arm the one-shot upgrade pause for the 60-second mark of this level.
+upgradeTimer.setInitialDelay(UPGRADE_PAUSE_AT_MS);
+upgradeTimer.start();
+// Skeleton spawning depends on the level and (not yet) the upgrade.
+configureSkeletonSpawning();
 
-        animationTimer.start();
-        zombieSpawnTimer.start();
-        countdownTimer.start();
-        // Arm the one-shot upgrade pause for the 60-second mark of this level.
-        upgradeTimer.setInitialDelay(UPGRADE_PAUSE_AT_MS);
-        upgradeTimer.start();
+repaint();
+}
 
-        repaint();
+/*
+* Maps a level's zombie-spawn speed multiplier to its level number so the
+* skeleton schedule can be chosen without the caller passing the number
+* explicitly: 1.0 -> Level 1, 2.0 -> Level 2, 4.0 -> Level 3 (anything else
+* defaults to Level 1).
+*/
+private static int levelFromMultiplier(double multiplier) {
+if (Math.abs(multiplier - 4.0) < 0.01) {
+    return 3;
+}
+if (Math.abs(multiplier - 2.0) < 0.01) {
+    return 2;
+}
+return 1;
+}
+
+
+    /*
+     * Configures the skeleton spawner for the current level and whether the level
+     * is in its first or second half (tracked by upgraded):
+     *   - Level 1: no skeletons at all.
+     *   - Level 2: no skeletons in the first half; every 7s once upgraded.
+     *   - Level 3: every 5s in the first half; every 3.5s once upgraded.
+     * In all skeleton cases they spawn alongside the already-running zombies.
+     */
+    private void configureSkeletonSpawning() {
+        int interval;
+        boolean enabled;
+        if (currentLevel == 3) {
+            enabled = true;
+            interval = upgraded ? SKELETON_L3_SECOND_MS : SKELETON_L3_FIRST_MS;
+        } else if (currentLevel == 2) {
+            enabled = upgraded;
+            interval = SKELETON_L2_SECOND_MS;
+        } else {
+            enabled = false;
+            interval = SKELETON_L2_SECOND_MS;
+        }
+        if (enabled && !gameOver) {
+            skeletonSpawnTimer.setDelay(interval);
+            skeletonSpawnTimer.setInitialDelay(interval);
+            skeletonSpawnTimer.start();
+        } else {
+            skeletonSpawnTimer.stop();
+        }
     }
 
     /*
@@ -413,6 +530,7 @@ class GamePanel extends JPanel {
         paused = true;
         animationTimer.stop();
         zombieSpawnTimer.stop();
+        skeletonSpawnTimer.stop();
         countdownTimer.stop();
         wizard.setPaused(true);
         // Make the translucent veil visible and force a re-layout so
@@ -447,7 +565,11 @@ class GamePanel extends JPanel {
             default:
                 break;
         }
+        // Choosing the upgrade marks the level's second half, which may enable or
+        // accelerate skeleton spawning.
+        upgraded = true;
         resumeFromPause();
+        configureSkeletonSpawning();
     }
 
     /*
@@ -478,11 +600,14 @@ class GamePanel extends JPanel {
         gameOver = true;
         animationTimer.stop();
         zombieSpawnTimer.stop();
+        skeletonSpawnTimer.stop();
         countdownTimer.stop();
         upgradeTimer.stop();
         sprites.clear();
         projectiles.clear();
         zombies.clear();
+        skeletons.clear();
+        arrows.clear();
         if (upgradeOverlay != null) {
             upgradeOverlay.setVisible(false);
         }
@@ -714,6 +839,233 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Creates a skeleton at a random position along one of the four screen edges.
+     * Skeletons are sized like zombies and are given a fire-cooldown expressed in
+     * animation ticks (SKELETON_FIRE_INTERVAL_MS converted using the animation
+     * loop's period) so each fires an arrow roughly every 3 seconds. No-op until
+     * the player sprite is set and the game screen is visible.
+     */
+    private void spawnSkeleton() {
+        if (player == null || !isShowing()) {
+            return;
+        }
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int size = (int) Math.round(player.getDrawWidth() * SKELETON_SIZE_FACTOR);
+        int fireTicks = Math.max(1, SKELETON_FIRE_INTERVAL_MS / ANIMATION_TICK_MS);
+
+        // Pick one of the four edges at random and place the skeleton's center on it
+        double spawnX;
+        double spawnY;
+        switch (random.nextInt(4)) {
+            case 0: // top edge
+                spawnX = random.nextInt(w);
+                spawnY = 0;
+                break;
+            case 1: // right edge
+                spawnX = w;
+                spawnY = random.nextInt(h);
+                break;
+            case 2: // bottom edge
+                spawnX = random.nextInt(w);
+                spawnY = h;
+                break;
+            default: // left edge
+                spawnX = 0;
+                spawnY = random.nextInt(h);
+                break;
+        }
+        skeletons.add(new SkeletonSprite(SKELETON_IMAGE, spawnX, spawnY, size, fireTicks));
+    }
+
+    /*
+     * Shared helper for applying player damage when an enemy (zombie, skeleton,
+     * or arrow) contacts the player. The Shield upgrade gives the player a
+     * SHIELD_DODGE_CHANCE probability of keeping the heart. If a life is lost and
+     * lives reach zero, the game ends with the "lives" cause.
+     */
+    private void registerPlayerHit() {
+        if ("shield".equals(attackType)
+                && random.nextDouble() < SHIELD_DODGE_CHANCE) {
+            return;
+        }
+        lives--;
+        if (lives <= 0) {
+            lives = 0;
+            triggerGameOver("lives");
+        }
+    }
+
+    /*
+     * Detects collisions between live player projectiles and skeletons, using the
+     * same HITBOX_FACTOR-scaled, body-centered hitboxes as zombie collisions. A
+     * projectile that strikes a skeleton is consumed and the skeleton removed. A
+     * basic strike removes only the hit skeleton; Fireball and Lightning also
+     * apply their splash/chain behavior to nearby skeletons after first clearing
+     * the struck one.
+     */
+    private void checkProjectileSkeletonCollisions() {
+        for (ProjectileSprite p : projectiles) {
+            if (p.isDead()) {
+                continue;
+            }
+            double phw = p.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double phh = p.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            for (java.util.Iterator<SkeletonSprite> it = skeletons.iterator(); it.hasNext();) {
+                SkeletonSprite sk = it.next();
+                double shw = sk.getDrawWidth() * HITBOX_FACTOR / 2.0;
+                double shh = sk.getDrawHeight() * HITBOX_FACTOR / 2.0;
+                if (Math.abs(p.getCenterX() - sk.getCenterX()) < (phw + shw)
+                        && Math.abs(p.getCenterY() - sk.getCenterY()) < (phh + shh)) {
+                    p.kill();
+                    applyAttackEffectToSkeleton(sk);
+                    break;
+                }
+            }
+        }
+        projectiles.removeIf(ProjectileSprite::isDead);
+    }
+
+    /*
+     * Removes the directly-hit skeleton and applies the current attack's splash or
+     * chain behavior to nearby skeletons, mirroring the zombie version.
+     */
+    private void applyAttackEffectToSkeleton(SkeletonSprite hit) {
+        double impactX = hit.getCenterX();
+        double impactY = hit.getCenterY();
+        skeletons.remove(hit);
+
+        switch (attackType) {
+            case "fireball":
+                skeletons.removeIf(sk ->
+                        Math.hypot(sk.getCenterX() - impactX, sk.getCenterY() - impactY)
+                                <= FIREBALL_SPLASH_RADIUS);
+                break;
+            case "lightning": {
+                java.util.ArrayDeque<SkeletonSprite> frontier = new java.util.ArrayDeque<>();
+                frontier.add(hit);
+                java.util.Set<SkeletonSprite> struck =
+                        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                struck.add(hit);
+                while (!frontier.isEmpty()) {
+                    SkeletonSprite src = frontier.poll();
+                    double sx = src.getCenterX();
+                    double sy = src.getCenterY();
+                    for (SkeletonSprite sk : new ArrayList<>(skeletons)) {
+                        if (struck.contains(sk)) {
+                            continue;
+                        }
+                        if (Math.hypot(sk.getCenterX() - sx, sk.getCenterY() - sy)
+                                <= LIGHTNING_CHAIN_RADIUS) {
+                            struck.add(sk);
+                            frontier.add(sk);
+                            skeletons.remove(sk);
+                        }
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /*
+     * Detects collisions between live player projectiles and enemy arrows. When a
+     * projectile overlaps an arrow, both are removed so the player can "shoot
+     * down" incoming arrows. A single projectile is consumed per hit.
+     */
+    private void checkProjectileArrowCollisions() {
+        for (ProjectileSprite p : projectiles) {
+            if (p.isDead()) {
+                continue;
+            }
+            double phw = p.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double phh = p.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            for (java.util.Iterator<ArrowSprite> it = arrows.iterator(); it.hasNext();) {
+                ArrowSprite a = it.next();
+                if (a.isDead()) {
+                    continue;
+                }
+                double ahw = a.getDrawWidth() * HITBOX_FACTOR / 2.0;
+                double ahh = a.getDrawHeight() * HITBOX_FACTOR / 2.0;
+                if (Math.abs(p.getCenterX() - a.getCenterX()) < (phw + ahw)
+                        && Math.abs(p.getCenterY() - a.getCenterY()) < (phh + ahh)) {
+                    p.kill();
+                    a.kill();
+                    break;
+                }
+            }
+        }
+        projectiles.removeIf(ProjectileSprite::isDead);
+        arrows.removeIf(ArrowSprite::isDead);
+    }
+
+    /*
+     * Detects collisions between skeletons and the player. On contact the
+     * skeleton is consumed and the player takes a hit via registerPlayerHit().
+     */
+    private void checkSkeletonPlayerCollisions() {
+        if (player == null || gameOver) {
+            return;
+        }
+        double phw = player.getDrawWidth() * HITBOX_FACTOR / 2.0;
+        double phh = player.getDrawHeight() * HITBOX_FACTOR / 2.0;
+        double pcx = player.getCenterX();
+        double pcy = player.getCenterY();
+
+        boolean hit = false;
+        for (java.util.Iterator<SkeletonSprite> it = skeletons.iterator(); it.hasNext();) {
+            SkeletonSprite sk = it.next();
+            double shw = sk.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double shh = sk.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            if (Math.abs(pcx - sk.getCenterX()) < (phw + shw)
+                    && Math.abs(pcy - sk.getCenterY()) < (phh + shh)) {
+                it.remove();
+                hit = true;
+            }
+        }
+        if (hit) {
+            registerPlayerHit();
+        }
+    }
+
+    /*
+     * Detects collisions between enemy arrows and the player. On contact the
+     * arrow is consumed and the player takes a hit via registerPlayerHit().
+     */
+    private void checkArrowPlayerCollisions() {
+        if (player == null || gameOver) {
+            return;
+        }
+        double phw = player.getDrawWidth() * HITBOX_FACTOR / 2.0;
+        double phh = player.getDrawHeight() * HITBOX_FACTOR / 2.0;
+        double pcx = player.getCenterX();
+        double pcy = player.getCenterY();
+
+        boolean hit = false;
+        for (java.util.Iterator<ArrowSprite> it = arrows.iterator(); it.hasNext();) {
+            ArrowSprite a = it.next();
+            if (a.isDead()) {
+                continue;
+            }
+            double ahw = a.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double ahh = a.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            if (Math.abs(pcx - a.getCenterX()) < (phw + ahw)
+                    && Math.abs(pcy - a.getCenterY()) < (phh + ahh)) {
+                it.remove();
+                hit = true;
+            }
+        }
+        if (hit) {
+            registerPlayerHit();
+        }
+    }
+
+    /*
      * Stores a reference to the wizard sprite so projectiles can originate
      * from its center.
      */
@@ -766,6 +1118,14 @@ class GamePanel extends JPanel {
         // Draw zombies on top of the sprites
         for (ZombieSprite z : zombies) {
             z.draw((Graphics2D) g, z.getX(), z.getY(), getWidth(), getHeight());
+        }
+        // Draw skeletons on top of the zombies
+        for (SkeletonSprite sk : skeletons) {
+            sk.draw((Graphics2D) g, sk.getX(), sk.getY(), getWidth(), getHeight());
+        }
+        // Draw enemy arrows on top of the enemies
+        for (ArrowSprite a : arrows) {
+            a.draw((Graphics2D) g, a.getX(), a.getY(), getWidth(), getHeight());
         }
         // Draw projectiles on top of everything else
         for (ProjectileSprite p : projectiles) {

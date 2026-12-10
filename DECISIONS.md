@@ -39,9 +39,9 @@ Twist: My added extra feature will be an upgrades panel that periodically appear
 
 1. Title Screen                       | Immediately visible on run
 
-2. Lose condition                     | Get hit 3 times by any monster
+2. Lose condition                     | Get hit 3 times by any monster or press X in game
 
-3. Win condition                      | Survive for the time duration or press V
+3. Win condition                      | Survive for the time duration or press V in game
 
 4. Restart                            | Restart button visible right after win or loss
 
@@ -49,13 +49,13 @@ Twist: My added extra feature will be an upgrades panel that periodically appear
 
 6. Playable character & world border  | Arrow keys move, cannot move off screen
 
-7. Two kinds of monsters              | Zombies at the start of levels 1 & 2, skeletons at the end of 2 & all of 3.
+7. Two kinds of monsters              | Zombies throughout all levels, skeletons at the end of 2 & all of 3.
 
-8. Other objects that affect gameplay | 3 kinds of powerups that appear on screen, move onto the powerup to use it.
+8. Other objects that affect gameplay | 3 kinds of powerups that appear on screen (+1 health, speed, time slow), move onto the powerup to use it.
 
 9. Art & animation                    | Zombies & skeletons are custom, custom attack animation (shoot fireball)
 
-10. Twist                             | Every 30s the game pauses, 3 upgrade choices appear. Select one to resume.
+10. Twist                             | At 60s the game pauses, 3 upgrade choices appear. Select one to resume.
 
 ## Entries
 ### Entry 1 — Arrow Key Movement
