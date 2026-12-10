@@ -94,10 +94,8 @@ Result:      ACCEPTED, it made resetGame() and startLevel() functions that are c
 Verified by: I ran the game, played it until win and pressed Title Screen to confirm it works and no input aside from clicking the buttons on that title screen does anything, then played until win and pressed Restart Level to confirm that full game functionality was maintained as if playing the level for the first time, then did the same thing while losing to confirm both win and lose screens work for both options.
 Went wrong:  nothing
 
-### Entry 7 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 7 — Player Upgrades
+Prompt(s):   At the 60 second mark in each level the game should pause, saving each sprite where it is and temporarily stopping all game functionality including player attacking & movement, zombie spawning & movement, and timer updates. A white translucent panel should be placed over the game screen, so that it's still mostly visible but you can tell that the game is paused right now. This translucent screen should have text at the top centered horizontally saying "Choose your upgrade" and 3 buttons centered vertically, left to right saying "Fireball" "Lightning" and "Shield". Pressing one of the buttons should switch the player sprite to the respective animated gif, playing the animation constantly, and switch the player's attack to the respective attack png. Fireball attacks should, on contact with a zombie, cause all zombies in a radius of 30 pixels to die. Lightning attacks should chain from zombie to zombie when a zombie is within 15 pixels of one that got hit by lightning. Shield attacks should give the player a 50% chance to not lose a heart upon getting hit, as well as slow zombies by 50% in a 100 pixel radius. Pressing any of the upgrade buttons should return all game functionality and remove the translucent screen.
+Result:      ACCEPTED, it added an OverlayLayout for the upgrades screen when the timer hit 60 seconds, added each of the pngs and gifs for the specialized attacks and support for the animated gifs in GamePanel so that they continuously loop. It implemented the shield's slow down, fireball's AOE, and lightning's chain.
+Verified by: Ran Main.java and played the game all the way through for each level, verifying that each upgrade worked as intended for each level. I saw several zombies die with fireball, a chain of zombies die with lightning, and slower zombies with shield.
+Went wrong:  nothing

@@ -196,6 +196,25 @@ class GamePanel extends JPanel {
             }
         });
 
+        // Debug/test shortcuts: pressing "v" instantly triggers the win condition
+        // (identical to surviving the full countdown) and pressing "x" instantly
+        // triggers the lose condition (identical to losing all three hearts).
+        // Registered directly on the panel so it works regardless of which sprite
+        // is active. Ignored once the game is already over.
+        addKeyListener(new java.awt.event.KeyAdapter() {
+            @Override
+            public void keyPressed(java.awt.event.KeyEvent e) {
+                if (gameOver) {
+                    return;
+                }
+                if (e.getKeyCode() == java.awt.event.KeyEvent.VK_V) {
+                    triggerGameOver("timer");
+                } else if (e.getKeyCode() == java.awt.event.KeyEvent.VK_X) {
+                    triggerGameOver("lives");
+                }
+            }
+        });
+
         // Sets a basic timer that advances projectiles, chases zombies, and
         // repaints on a set interval
         animationTimer = new Timer(64, e -> {
