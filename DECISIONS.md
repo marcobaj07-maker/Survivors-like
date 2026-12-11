@@ -1,36 +1,36 @@
 # Decisions
 Name: Marco Bajuyo
 
-Twist: My added extra feature will be an upgrades panel that periodically appears on screen and pauses gameplay. It changes the available attack options for the user against the monsters. Its tests will check that while the upgrades panel is up all other gameplay stops (keypresses will do nothing and neither the user nor monsters will move or attack), the selected upgrade is actually applied and is useable, and gameplay resumes as normal after the upgrade is selected.
+Twist: My added extra feature will be an upgrades panel that periodically appears on screen and pauses gameplay. It changes the available attack options for the user against the monsters. One test will check that choosing an upgrade switches player character art, attack type, and correctly updates to the second half of the level. Another will test the lightning attack to ensure that it only chains through zombies that are close to each other. And the last one will check that the fireball attack kills all zombies near where it hits.
 
 ## Roadmap
 **Step**                                        | **Oracle**
 
 1. Screen renders with player centered      | Eyes
 
-2. Arrow keys move the player               | Eyes + run
+2. Arrow keys move the player               | Run + Test
 
 3. Monsters spawn on the edge of the screen | Eyes + run
 
-4. Monsters chase the player & attack       | Eyes + run
+4. Monsters chase the player & attack       | Eyes + Run + Test
 
-5. Lose condition (all health lost)         | Eyes + run
+5. Lose condition (all health lost)         | Run + Test
 
-6. Victory condition (survive for set time) | Eyes + run
+6. Victory condition (survive for set time) | Run + Test
 
-7. 2nd monster type spawns, chases, attacks | Eyes + run
+7. 2nd monster type spawns, chases, attacks | Eyes + Run + Test
 
 8. Title Screen                             | Eyes
 
 9. Constant health status & time status     | Eyes + run
 
-10. Easy, Medium, and Hard Difficulty       | Test + run
+10. Level 1, 2, 3 (Easy, Medium, Hard)      | Eyes + run
 
 11. Attack animation                        | Eyes + run
 
-12. Upgrade panel appears & pauses gameplay | Eyes + run + test
+12. Upgrade panel appears & pauses gameplay | Eyes + run
 
-13. Upgrade functions & gameplay resumes    | Eyes + run + test
+13. Upgrade functions & gameplay resumes    | Eyes + Run + Test
 
 14. Restart clears all saved data           | Eyes + run
 
