@@ -3,10 +3,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import javax.swing.JPanel;
 import java.awt.Color;
-import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
