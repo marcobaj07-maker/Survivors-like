@@ -15,7 +15,7 @@ import java.util.List;
  * zombie spawns at a random edge of the screen (handled by GamePanel) and then
  * homes in on the player every frame at 20% of the projectile speed.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version April 10, 2026
  */
 class ZombieSprite implements Sprite {

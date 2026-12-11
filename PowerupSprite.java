@@ -12,7 +12,7 @@ import java.io.IOException;
  * how many animation ticks it has been on screen so GamePanel can make it
  * disappear after its lifetime if the player never touches it.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version December 10, 2026
  */
 class PowerupSprite implements Sprite {

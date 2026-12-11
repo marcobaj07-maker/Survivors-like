@@ -12,7 +12,7 @@ import java.io.IOException;
  * Once an arrow leaves the screen or is shot down it is marked dead so the
  * GamePanel can remove it.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version December 10, 2026
  */
 class ArrowSprite implements Sprite {

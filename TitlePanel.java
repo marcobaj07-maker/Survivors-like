@@ -9,7 +9,7 @@ import java.awt.event.ComponentEvent;
  * Renders a large centered "Wizard on the Run" title and three stacked
  * level-select buttons. The "Level 1" button launches the game screen.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version April 10, 2026
  */
 class TitlePanel extends JPanel {

@@ -15,7 +15,7 @@ import java.util.List;
  * horizontally at the top of the screen. The frame is advanced externally
  * (by GamePanel) every 4 seconds to act as a 2-minute countdown timer.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version December 5, 2026
  */
 class TimerSprite implements Sprite {

@@ -18,7 +18,7 @@ import java.util.List;
  * GamePanel so firing stays in lock-step with the game animation loop (and
  * therefore freezes automatically while the game is paused).
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version December 10, 2026
  */
 class SkeletonSprite implements Sprite {

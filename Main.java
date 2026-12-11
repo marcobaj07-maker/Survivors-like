@@ -6,7 +6,7 @@ import java.awt.*;
  * Creates the SwingUtilities invoke later
  * Initializes the GamePanel object and adds sprites
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version April 10, 2026
  */
 

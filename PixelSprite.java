@@ -21,7 +21,7 @@ import java.util.List;
  * can also be paused, which freezes both movement and animation while keeping
  * the current frame on screen.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version December 10, 2026
  */
 

@@ -14,7 +14,7 @@ import java.util.ArrayList;
  * A class that extends JPanel
  * Constructor sets background color, initializes the sprite array, and starts an animation timer
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version April 10, 2026
  */
 

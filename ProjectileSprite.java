@@ -10,7 +10,7 @@ import java.io.IOException;
  * target point. Once it moves off the edge of the screen it is marked dead so
  * the GamePanel can remove it.
  *
- * @author Purdue CS
+ * @author Marco Bajuyo
  * @version April 10, 2026
  */
 class ProjectileSprite implements Sprite {
