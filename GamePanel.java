@@ -83,6 +83,28 @@ class GamePanel extends JPanel {
     private static final int SKELETON_FIRE_INTERVAL_MS = 3000;
     // Length of one animation-timer tick, used to convert ms into tick counts
     private static final int ANIMATION_TICK_MS = 64;
+
+    // ----- Powerups -----
+    // Filenames for the three powerup collectibles
+    private static final String TIME_POWER_IMAGE = "timePower.png";
+    private static final String SPEED_POWER_IMAGE = "speedPower.png";
+    private static final String HEALTH_POWER_IMAGE = "healthPower.png";
+    // How often a powerup appears, in milliseconds (25 seconds)
+    private static final int POWERUP_SPAWN_INTERVAL_MS = 25000;
+    // How long an uncollected powerup lingers before disappearing (10 seconds)
+    private static final int POWERUP_LIFETIME_MS = 10000;
+    // How long the Speed and Time powerup effects last once collected (7 seconds).
+    // The Health powerup's extra life is permanent and is not governed by this.
+    private static final int POWERUP_EFFECT_MS = 7000;
+    // The Speed powerup multiplies the player's movement distance per press
+    private static final double SPEED_POWER_FACTOR = 1.5;
+    // The Time powerup halves the speed of monsters and all projectiles
+    private static final double TIME_POWER_FACTOR = 0.5;
+    // Lifetime/effect durations expressed in animation ticks
+    private static final int POWERUP_LIFETIME_TICKS = POWERUP_LIFETIME_MS / ANIMATION_TICK_MS;
+    private static final int POWERUP_EFFECT_TICKS = POWERUP_EFFECT_MS / ANIMATION_TICK_MS;
+    // Powerups are drawn slightly smaller than the player sprite
+    private static final double POWERUP_SIZE_FACTOR = 1.2;
     // Skeleton spawn intervals (ms) per level/half:
     //   Level 2 second half (after upgrade): every 7s.
     //   Level 3 first half: every 5s. Level 3 second half: every 3.5s.
@@ -157,6 +179,15 @@ class GamePanel extends JPanel {
     private int currentLevel = 1;
     // True once the upgrade has been chosen, marking the level's "second half".
     private boolean upgraded = false;
+
+    // A list of powerups currently on screen waiting to be collected
+    private final ArrayList<PowerupSprite> powerups = new ArrayList<>();
+    // The periodic powerup spawner (every 25 seconds)
+    private Timer powerupSpawnTimer;
+    // Animation ticks remaining on the Speed powerup effect (0 = inactive)
+    private int speedPowerTicks = 0;
+    // Animation ticks remaining on the Time powerup effect (0 = inactive)
+    private int timePowerTicks = 0;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
@@ -253,42 +284,64 @@ class GamePanel extends JPanel {
             int h = getHeight();
             // Advance the wizard's animation (and ignore nothing while playing)
             wizard.tick();
-            // Advance every projectile and drop the ones that left the screen
+            // The Time powerup halves the speed of all monsters and projectiles
+            // (including the player's shots); the Speed powerup makes the player
+            // move 50% faster. Recompute this tick's factors from the remaining
+            // effect counters (a count of 0 means the effect is inactive).
+            if (speedPowerTicks > 0) {
+                speedPowerTicks--;
+            }
+            if (timePowerTicks > 0) {
+                timePowerTicks--;
+            }
+            double timeFactor = timePowerTicks > 0 ? TIME_POWER_FACTOR : 1.0;
+            double playerFactor = speedPowerTicks > 0 ? SPEED_POWER_FACTOR : 1.0;
+            // The Speed powerup changes movement only, never projectile speed
+            wizard.setSpeedFactor(playerFactor);
+            // Advance every projectile (slowed by the Time powerup) and drop the
+            // ones that left the screen
             for (ProjectileSprite p : projectiles) {
+                p.setSpeedFactor(timeFactor);
                 p.move(w, h);
             }
             projectiles.removeIf(ProjectileSprite::isDead);
-            // Make every zombie chase the player's current center
+            // Make every zombie chase the player, slowed by the Shield aura (near
+            // the player) and by the Time powerup (globally); the two compose.
             if (player != null) {
                 double px = player.getCenterX();
                 double py = player.getCenterY();
-                // The Shield aura slows zombies near the player before they move
-                if ("shield".equals(attackType)) {
-                    for (ZombieSprite z : zombies) {
-                        double d = Math.hypot(z.getCenterX() - px, z.getCenterY() - py);
-                        z.setSpeedFactor(d <= SHIELD_SLOW_RADIUS ? SHIELD_SLOW_FACTOR : 1.0);
-                    }
-                }
                 for (ZombieSprite z : zombies) {
+                    double shieldFactor = 1.0;
+                    if ("shield".equals(attackType)) {
+                        double d = Math.hypot(z.getCenterX() - px, z.getCenterY() - py);
+                        shieldFactor = d <= SHIELD_SLOW_RADIUS ? SHIELD_SLOW_FACTOR : 1.0;
+                    }
+                    z.setSpeedFactor(shieldFactor * timeFactor);
                     z.move(px, py);
                 }
             }
-            // Make every skeleton chase the player and fire an arrow on cooldown
+            // Make every skeleton chase the player (slowed by the Time powerup)
+            // and fire an arrow on cooldown
             if (player != null) {
                 double px = player.getCenterX();
                 double py = player.getCenterY();
                 for (SkeletonSprite sk : skeletons) {
+                    sk.setSpeedFactor(timeFactor);
                     sk.move(px, py);
                     if (sk.shouldFireAndReset()) {
-                        arrows.add(new ArrowSprite(ARROW_IMAGE,
-                                sk.getCenterX(), sk.getCenterY(), px, py));
+                        ArrowSprite a = new ArrowSprite(ARROW_IMAGE,
+                                sk.getCenterX(), sk.getCenterY(), px, py);
+                        a.setSpeedFactor(timeFactor);
+                        arrows.add(a);
                     }
                 }
             }
-            // Advance every enemy arrow and drop the ones that left the screen
+            // Advance every enemy arrow (slowed by the Time powerup) and drop the
+            // ones that left the screen
             int aw = getWidth();
             int ah = getHeight();
             for (ArrowSprite a : arrows) {
+                a.setSpeedFactor(timeFactor);
                 a.move(aw, ah);
             }
             arrows.removeIf(ArrowSprite::isDead);
@@ -303,6 +356,13 @@ class GamePanel extends JPanel {
             // Check whether any skeleton or arrow has collided with the player
             checkSkeletonPlayerCollisions();
             checkArrowPlayerCollisions();
+            // Age every powerup, apply any collection effect, and drop the ones
+            // that lingered past their lifetime without being collected
+            for (PowerupSprite pu : powerups) {
+                pu.tick();
+            }
+            checkPowerupCollisions();
+            powerups.removeIf(pu -> pu.isExpired(POWERUP_LIFETIME_TICKS));
             repaint();
         });
         animationTimer.start();
@@ -324,6 +384,16 @@ class GamePanel extends JPanel {
             }
         });
         skeletonSpawnTimer.setRepeats(true);
+
+        // Spawn a powerup at a random on-screen location every 25 seconds. It is
+        // started/stopped alongside the rest of the level timers in
+        // startLevel/clearToDormantState so nothing appears on the title screen.
+        powerupSpawnTimer = new Timer(POWERUP_SPAWN_INTERVAL_MS, e -> {
+            if (!gameOver && !paused) {
+                spawnPowerup();
+            }
+        });
+        powerupSpawnTimer.setRepeats(true);
 
         // Advance the countdown timer by one GIF frame every 4 seconds, but
         // only while the game screen is actually visible. When the tick fires
@@ -369,6 +439,7 @@ class GamePanel extends JPanel {
         animationTimer.stop();
         zombieSpawnTimer.stop();
         skeletonSpawnTimer.stop();
+        powerupSpawnTimer.stop();
         countdownTimer.stop();
         upgradeTimer.stop();
 
@@ -377,6 +448,12 @@ class GamePanel extends JPanel {
         zombies.clear();
         skeletons.clear();
         arrows.clear();
+        powerups.clear();
+
+        // No powerup effects carry over between levels
+        speedPowerTicks = 0;
+        timePowerTicks = 0;
+        wizard.setSpeedFactor(1.0);
 
         gameOver = true;
         paused = false;
@@ -449,6 +526,10 @@ class GamePanel extends JPanel {
 animationTimer.start();
 zombieSpawnTimer.start();
 countdownTimer.start();
+// Powerups appear every 25 seconds for the whole level.
+powerupSpawnTimer.setDelay(POWERUP_SPAWN_INTERVAL_MS);
+powerupSpawnTimer.setInitialDelay(POWERUP_SPAWN_INTERVAL_MS);
+powerupSpawnTimer.start();
 // Arm the one-shot upgrade pause for the 60-second mark of this level.
 upgradeTimer.setInitialDelay(UPGRADE_PAUSE_AT_MS);
 upgradeTimer.start();
@@ -531,6 +612,7 @@ return 1;
         animationTimer.stop();
         zombieSpawnTimer.stop();
         skeletonSpawnTimer.stop();
+        powerupSpawnTimer.stop();
         countdownTimer.stop();
         wizard.setPaused(true);
         // Make the translucent veil visible and force a re-layout so
@@ -584,6 +666,7 @@ return 1;
         if (!gameOver) {
             animationTimer.start();
             zombieSpawnTimer.start();
+            powerupSpawnTimer.start();
             countdownTimer.start();
         }
         repaint();
@@ -601,6 +684,7 @@ return 1;
         animationTimer.stop();
         zombieSpawnTimer.stop();
         skeletonSpawnTimer.stop();
+        powerupSpawnTimer.stop();
         countdownTimer.stop();
         upgradeTimer.stop();
         sprites.clear();
@@ -608,6 +692,7 @@ return 1;
         zombies.clear();
         skeletons.clear();
         arrows.clear();
+        powerups.clear();
         if (upgradeOverlay != null) {
             upgradeOverlay.setVisible(false);
         }
@@ -882,6 +967,100 @@ return 1;
     }
 
     /*
+     * Creates a single powerup at a random on-screen location (kept fully within
+     * the panel bounds by an inset) and gives it one of the three types at random.
+     * It is sized slightly smaller than the player sprite. No-op until the player
+     * sprite is set and the game screen is visible, mirroring the other spawners.
+     */
+    private void spawnPowerup() {
+        if (player == null || !isShowing()) {
+            return;
+        }
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int size = (int) Math.round(player.getDrawWidth() * POWERUP_SIZE_FACTOR);
+
+        // Choose one of the three powerup types uniformly at random
+        int kind = random.nextInt(3);
+        String type;
+        String image;
+        if (kind == 0) {
+            type = "timePower";
+            image = TIME_POWER_IMAGE;
+        } else if (kind == 1) {
+            type = "speedPower";
+            image = SPEED_POWER_IMAGE;
+        } else {
+            type = "healthPower";
+            image = HEALTH_POWER_IMAGE;
+        }
+
+        // Keep the whole powerup on screen by insetting the center by one size
+        int margin = size;
+        int maxX = Math.max(margin + 1, w - margin);
+        int maxY = Math.max(margin + 1, h - margin);
+        double spawnX = margin + random.nextDouble() * (maxX - margin);
+        double spawnY = margin + random.nextDouble() * (maxY - margin);
+
+        powerups.add(new PowerupSprite(image, type, spawnX, spawnY, size));
+    }
+
+    /*
+     * Detects collisions between powerups and the player using the same
+     * HITBOX_FACTOR-scaled, body-centered hitboxes as the other collisions. When
+     * the player touches a powerup it is collected: it disappears and its effect
+     * is applied via applyPowerupEffect.
+     */
+    private void checkPowerupCollisions() {
+        if (player == null || gameOver) {
+            return;
+        }
+        double phw = player.getDrawWidth() * HITBOX_FACTOR / 2.0;
+        double phh = player.getDrawHeight() * HITBOX_FACTOR / 2.0;
+        double pcx = player.getCenterX();
+        double pcy = player.getCenterY();
+
+        for (java.util.Iterator<PowerupSprite> it = powerups.iterator(); it.hasNext();) {
+            PowerupSprite pu = it.next();
+            double uw = pu.getDrawWidth() * HITBOX_FACTOR / 2.0;
+            double uh = pu.getDrawHeight() * HITBOX_FACTOR / 2.0;
+            if (Math.abs(pcx - pu.getCenterX()) < (phw + uw)
+                    && Math.abs(pcy - pu.getCenterY()) < (phh + uh)) {
+                it.remove();
+                applyPowerupEffect(pu.getType());
+            }
+        }
+    }
+
+    /*
+     * Applies the effect of a collected powerup. The Health powerup grants +1 life
+     * (up to MAX_LIVES) permanently. The Speed powerup refreshes a timer that
+     * makes the player move 50% faster for POWERUP_EFFECT_TICKS. The Time powerup
+     * refreshes a timer that halves the speed of all monsters and projectiles for
+     * the same duration. Re-collecting Speed or Time simply restarts its timer.
+     */
+    private void applyPowerupEffect(String type) {
+        switch (type) {
+            case "healthPower":
+                if (lives < MAX_LIVES) {
+                    lives++;
+                }
+                break;
+            case "speedPower":
+                speedPowerTicks = POWERUP_EFFECT_TICKS;
+                break;
+            case "timePower":
+                timePowerTicks = POWERUP_EFFECT_TICKS;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /*
      * Shared helper for applying player damage when an enemy (zombie, skeleton,
      * or arrow) contacts the player. The Shield upgrade gives the player a
      * SHIELD_DODGE_CHANCE probability of keeping the heart. If a life is lost and
@@ -1114,6 +1293,11 @@ return 1;
         // Loop through sprites and call draw on each
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
+        }
+        // Draw collectible powerups beneath the enemies/projectiles so they read
+        // as items lying on the ground that the player walks over to collect
+        for (PowerupSprite pu : powerups) {
+            pu.draw((Graphics2D) g, pu.getX(), pu.getY(), getWidth(), getHeight());
         }
         // Draw zombies on top of the sprites
         for (ZombieSprite z : zombies) {

@@ -35,6 +35,10 @@ class ArrowSprite implements Sprite {
     private int drawH;
     // True once the arrow has left the visible area or been shot down
     private boolean dead;
+    // Multiplier applied to this arrow's per-frame velocity (1.0 = normal,
+    // 0.5 = half speed). GamePanel sets it on every arrow while the Time
+    // powerup is active so enemy projectiles are slowed alongside the monsters.
+    private double speedFactor = 1.0;
 
     /*
      * ArrowSprite constructor - reads the image, places the arrow so that its
@@ -77,8 +81,8 @@ class ArrowSprite implements Sprite {
      * edge of the panel.
      */
     public void move(int frameW, int frameH) {
-        x += vx;
-        y += vy;
+        x += vx * speedFactor;
+        y += vy * speedFactor;
 
         double centerX = x + drawW / 2.0;
         double centerY = y + drawH / 2.0;
@@ -107,6 +111,11 @@ class ArrowSprite implements Sprite {
     // Mark the arrow dead so the GamePanel removes it (e.g. when shot by the player)
     public void kill() {
         dead = true;
+    }
+
+    // Sets this arrow's speed multiplier (1.0 = normal, 0.5 = half speed).
+    public void setSpeedFactor(double factor) {
+        this.speedFactor = factor;
     }
 
     // Horizontal center of the arrow

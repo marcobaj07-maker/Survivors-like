@@ -50,6 +50,10 @@ class PixelSprite implements Sprite, KeyListener {
     private int drawH;
     // When true, key presses are ignored and the animation is frozen
     private boolean paused;
+    // Multiplier applied to each key press's movement distance (1.0 = normal,
+    // 1.5 = the Speed powerup's 50% faster movement). GamePanel updates it while
+    // a speed powerup is active.
+    private double speedFactor = 1.0;
 
     /*
      * PixelSprite constructor - takes an image filename, loads every frame of
@@ -119,6 +123,15 @@ class PixelSprite implements Sprite, KeyListener {
         this.paused = paused;
     }
 
+    /*
+     * Sets this sprite's movement speed multiplier. A value of 1.0 is the normal
+     * step per key press; the Speed powerup uses 1.5 to move 50% faster. Only
+     * affects movement, not the displayed animation.
+     */
+    public void setSpeedFactor(double factor) {
+        this.speedFactor = factor;
+    }
+
     // Width of the sprite as it is rendered on screen (post-scale)
     public int getDrawWidth() {
         return drawW;
@@ -186,18 +199,19 @@ class PixelSprite implements Sprite, KeyListener {
         if (paused) {
             return;
         }
+        double step = MOVE_STEP * speedFactor;
         switch (e.getKeyCode()) {
             case KeyEvent.VK_W:
-                offsetY -= MOVE_STEP; // forward / up
+                offsetY -= step; // forward / up
                 break;
             case KeyEvent.VK_S:
-                offsetY += MOVE_STEP; // backward / down
+                offsetY += step; // backward / down
                 break;
             case KeyEvent.VK_A:
-                offsetX -= MOVE_STEP; // left
+                offsetX -= step; // left
                 break;
             case KeyEvent.VK_D:
-                offsetX += MOVE_STEP; // right
+                offsetX += step; // right
                 break;
             default:
                 break;

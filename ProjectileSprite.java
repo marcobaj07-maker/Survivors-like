@@ -33,6 +33,10 @@ class ProjectileSprite implements Sprite {
     private int drawH;
     // True once the projectile has left the visible area
     private boolean dead;
+    // Multiplier applied to this projectile's per-frame velocity (1.0 = normal,
+    // 0.5 = half speed). GamePanel sets it on every shot while the Time powerup
+    // is active so player projectiles are slowed alongside the monsters.
+    private double speedFactor = 1.0;
 
     /*
      * ProjectileSprite constructor - reads the image, places the projectile so
@@ -74,9 +78,9 @@ class ProjectileSprite implements Sprite {
      * passes the edge of the panel.
      */
     public void move(int frameW, int frameH) {
-        // Advance the projectile toward its target
-        x += vx;
-        y += vy;
+        // Advance the projectile toward its target (scaled by the speed factor)
+        x += vx * speedFactor;
+        y += vy * speedFactor;
 
         // Mark dead once the projectile's center passes the edge of the screen
         double centerX = x + drawW / 2.0;
@@ -107,6 +111,11 @@ class ProjectileSprite implements Sprite {
     // Mark the projectile dead so the GamePanel removes it (e.g. on a hit)
     public void kill() {
         dead = true;
+    }
+
+    // Sets this projectile's speed multiplier (1.0 = normal, 0.5 = half speed).
+    public void setSpeedFactor(double factor) {
+        this.speedFactor = factor;
     }
 
     // Horizontal center of the projectile

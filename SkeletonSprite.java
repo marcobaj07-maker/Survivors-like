@@ -56,6 +56,11 @@ class SkeletonSprite implements Sprite {
     private int drawW;
     private int drawH;
 
+    // Multiplier applied to this skeleton's chase speed (1.0 = normal,
+    // 0.5 = half speed). GamePanel updates it each tick while the Time powerup
+    // is active so skeletons slow down alongside the zombies.
+    private double speedFactor = 1.0;
+
     /*
      * SkeletonSprite constructor - decodes every frame of the animated GIF, sets
      * the on-screen size, positions the skeleton centered on (startX, startY),
@@ -139,7 +144,7 @@ class SkeletonSprite implements Sprite {
         double dy = playerCenterY - cy;
         double len = Math.hypot(dx, dy);
         if (len > 0) {
-            double speed = ProjectileSprite.getSpeed() * 0.2 * SKELETON_SPEED_FACTOR;
+            double speed = ProjectileSprite.getSpeed() * 0.2 * SKELETON_SPEED_FACTOR * speedFactor;
             x += dx / len * speed;
             y += dy / len * speed;
         }
@@ -181,6 +186,11 @@ class SkeletonSprite implements Sprite {
         }
         BufferedImage frame = frames.get(frameIndex);
         g.drawImage(frame, (int) Math.round(x), (int) Math.round(y), drawW, drawH, null);
+    }
+
+    // Sets this skeleton's speed multiplier (1.0 = normal, 0.5 = half speed).
+    public void setSpeedFactor(double factor) {
+        this.speedFactor = factor;
     }
 
     // Horizontal center of the skeleton's visible body
